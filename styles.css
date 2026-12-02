@@ -140,12 +140,23 @@ a { color: var(--accent); }
 .exercise.started { border-left-color: var(--accent); }
 .exercise.complete { opacity: 0.65; }
 .exercise.complete .status { color: var(--up); }
+.exercise:has(.thumb) { grid-template-columns: 56px 1fr auto; }
+.exercise .thumb { grid-row: 1 / span 2; width: 56px; height: 56px; object-fit: contain; background: #ffffff; border-radius: 10px; padding: 3px; }
 .exercise .name { font-weight: 700; }
-.exercise .dose { grid-row: 1 / span 2; grid-column: 2; text-align: right; }
+.exercise .dose { grid-row: 1 / span 2; grid-column: -2; text-align: right; }
 .exercise .dose b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
 .exercise .dose span { font-size: 14px; color: var(--muted); }
-.exercise .status { grid-column: 1; font-size: 14px; color: var(--muted); }
+.exercise .status { grid-column: -3; font-size: 14px; color: var(--muted); }
 .plain-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+
+/* Картинка упражнения: начало и конец на светлой подложке (рисунки чёрные
+   на белом — сами картинки не меняем) */
+.pic { margin: 0; display: grid; gap: 6px; }
+.pic-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #ffffff; border-radius: 16px; padding: 8px; }
+.pic-pair img { width: 100%; height: 190px; object-fit: contain; display: block; }
+.pic.compact .pic-pair img { height: 110px; }
+.pic figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.pic figcaption a { color: var(--muted); }
 
 /* Советы: вес, повторы, боль */
 .advice { display: inline-block; justify-self: start; border-radius: 12px; padding: 6px 12px; font-size: 15px; background: var(--surface-2); }

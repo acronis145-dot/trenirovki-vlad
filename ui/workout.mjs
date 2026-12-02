@@ -9,6 +9,8 @@ import { canHold, describeAssembly, lightestKg } from '../logic/kit.mjs';
 import { dayOf, todayLocal } from '../logic/week.mjs';
 import { restLeft, clock } from '../logic/rest.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
+import { exercisePicture } from './card.mjs';
+import { PICTURES } from '../data/pictures.mjs';
 import { h, go, cap, topbar, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, rangeText, perSideWord } from './dom.mjs';
 
 const setsOf = (w, ex) => (w ? w.sets.filter((s) => s.exercise === ex) : []);
@@ -134,7 +136,9 @@ function exerciseRow(it, w) {
   const done = today.length;
   const complete = done >= it.sets;
   const note = done ? `${complete ? '✓ ' : ''}сделано ${done} из ${it.sets}` : (it.pain ?? it.advice).text;
+  const pic = PICTURES[it.ex];
   return h('a', { class: `exercise${complete ? ' complete' : done ? ' started' : ''}`, href: `#/w/${it.ex}` },
+    pic ? h('img', { class: 'thumb', src: pic.files[1], alt: '', loading: 'lazy', decoding: 'async' }) : null,
     h('span', { class: 'name' }, EXERCISES[it.ex].name),
     h('span', { class: 'dose' }, h('b', {}, fmtKg(today.at(-1)?.kg ?? it.kg)), h('span', {}, rangeText(it))),
     h('span', { class: 'status' }, note));
@@ -249,6 +253,7 @@ export function setScreen(exId) {
   return [
     topbar(null, '#/w', elapsedText(w)),
     h('h1', {}, EXERCISES[exId].name),
+    exercisePicture(exId, { compact: true, href: `#/x/${exId}` }),
     h('p', { class: 'muted' }, complete
       ? `Все ${it.sets} подхода по программе сделаны`
       : `Подход ${n + 1} из ${it.sets} · цель ${it.range[0]}–${it.range[1]} повторов${perSideWord(it)}`),
