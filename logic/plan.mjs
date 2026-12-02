@@ -24,7 +24,9 @@ const fill = (n, v) => Array.from({ length: n }, () => v);
 
 // Двойная прогрессия (3.10). → { kg, reps: [повторы на каждый подход],
 // advice: { kind, text } }. kind: start — первый раз; up — +5 кг; back — на
-// шаг назад; reps — добавлять повторы; ceiling — тяжелее не собрать (3.11).
+// шаг назад; reps — добавлять повторы; hold — вес у этого упражнения не
+// растёт (махи и разведения — только 5 кг); ceiling — тяжелее не собрать
+// (3.11).
 export function progression(item, last) {
   const [lo, hi] = item.reps;
   if (!last) {
@@ -33,6 +35,9 @@ export function progression(item, last) {
   const kg0 = last.sets[0].kg;
   const atKg = last.sets.filter((s) => s.kg === kg0);
   if (atKg.length >= item.sets && atKg.every((s) => s.reps >= hi)) {
+    if (EXERCISES[item.ex].noWeightUp) {
+      return { kg: kg0, reps: fill(item.sets, hi), advice: { kind: 'hold', text: `Вес не растёт: держи по ${hi}, двигайся медленнее и чище` } };
+    }
     const up = kg0 + 5;
     if (canHold(item.uses, up)) {
       return { kg: up, reps: fill(item.sets, lo), advice: { kind: 'up', text: `+5 кг: в прошлый раз все подходы по ${hi}. С новым весом — снова от ${lo}` } };

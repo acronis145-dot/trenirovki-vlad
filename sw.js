@@ -1,5 +1,5 @@
 // Собрано инструменты/сайт.mjs — вручную не править.
-const CACHE = 'dnevnik-bcd617da49ae';
+const CACHE = 'dnevnik-134f1426ac96';
 const FILES = [
   "./",
   "data/program.mjs",

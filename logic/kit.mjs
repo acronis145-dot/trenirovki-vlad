@@ -151,8 +151,9 @@ function lighterWeights(kind, limit) {
   return out;
 }
 
-// Разминочный подход первого упражнения (3.9, О-4 → Р-13): вес, ближайший к
-// половине рабочего (при равенстве — лёгкий), такой, что после разминки
+// Разминочный подход первого упражнения (3.9, Р-13, Р-17): вес, ближайший к
+// половине рабочего (при равенстве — тяжёлый: перед 15 кг — 10, как
+// Владислав и разминается), такой, что после разминки
 // блины только добавляются. assembly — рабочая сборка блока; uses и kg —
 // чем и с каким весом делается упражнение. Ручки, которые упражнение не
 // берёт, не меняются. { kg, assembly, from, add, to } — разминочная
@@ -165,7 +166,7 @@ export function warmupFor(assembly, uses, kg, plates = PLATES) {
   if (used.some((i) => i < 0)) return null;
   const half = kg / 2;
   const candidates = lighterWeights(loads[used[0]].kind, kg)
-    .sort((x, y) => Math.abs(x - half) - Math.abs(y - half) || x - y);
+    .sort((x, y) => Math.abs(x - half) - Math.abs(y - half) || y - x);
   for (const w of candidates) {
     const warm = 'barbell' in assembly
       ? { barbell: w }
