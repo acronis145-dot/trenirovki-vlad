@@ -1,0 +1,98 @@
+// Главный экран: неделя с субботы по пятницу и выбранный день — что в нём,
+// начать или продолжить тренировку, отметить пропуск.
+
+import { DAYS, EXERCISES, VERSION } from '../data/program.mjs';
+import { planDay } from '../logic/plan.mjs';
+import { skipDay, workoutsOn } from '../logic/records.mjs';
+import { lastBackupDate } from '../logic/storage.mjs';
+import { describeAssembly } from '../logic/kit.mjs';
+import { addDays, dayOf, todayLocal, weekDates } from '../logic/week.mjs';
+import { state, apply, phone, refresh } from './state.mjs';
+import { h, cap, fmtDate, dayNum, fmtKg, rangeText } from './dom.mjs';
+
+// Состояние дня по записям: идёт, сделан, пропущен или ничего.
+function statusOf(date) {
+  const ws = workoutsOn(state.store, date);
+  if (ws.some((w) => !w.finished)) return 'active';
+  if (ws.some((w) => w.status === 'done' && w.sets.length)) return 'done';
+  if (ws.some((w) => w.status === 'skipped')) return 'skipped';
+  return null;
+}
+const MARK = { active: '•', done: '✓', skipped: '–' };
+const STATUS_TEXT = { active: 'идёт', done: 'сделано', skipped: 'пропущено' };
+
+function weekStrip(selected, today) {
+  return h('nav', { class: 'days', 'aria-label': 'Неделя' }, weekDates(selected).map((d) => {
+    const day = DAYS[dayOf(d)];
+    const st = statusOf(d);
+    return h('a', {
+      class: `daybtn${day.rest ? ' rest' : ''}${d === today ? ' today' : ''}`,
+      href: `#/d/${d}`, 'aria-current': d === selected ? 'true' : null,
+      'aria-label': `${fmtDate(d)}${st ? `, ${STATUS_TEXT[st]}` : ''}`,
+    }, h('span', {}, day.short), h('b', {}, dayNum(d)), h('span', { class: `mark ${st ?? ''}` }, MARK[st] ?? ''));
+  }));
+}
+
+// Пропуск — в два нажатия, с причиной по желанию (уроки старого приложения).
+let skipArmed = null;
+let skipNote = '';
+function skipBlock(date) {
+  if (skipArmed !== date) {
+    return h('button', { class: 'link-button', type: 'button', onclick: () => { skipArmed = date; skipNote = ''; refresh(); } }, 'Отметить пропуск');
+  }
+  return h('div', { class: 'card' },
+    h('label', { class: 'eyebrow', for: 'skip-note' }, 'Почему пропуск (по желанию)'),
+    h('textarea', { id: 'skip-note', oninput: (ev) => { skipNote = ev.target.value; } }, skipNote),
+    h('button', {
+      class: 'secondary', type: 'button',
+      onclick: () => {
+        const id = `${date}-skip-${Date.now().toString(36)}`;
+        if (apply((s) => skipDay(s, { id, date, day: dayOf(date), program: VERSION, note: skipNote.trim() }))) skipArmed = null;
+        refresh();
+      },
+    }, 'Записать пропуск'),
+    h('button', { class: 'link-button', type: 'button', onclick: () => { skipArmed = null; refresh(); } }, 'Отмена'));
+}
+
+function plannedBlocks(key) {
+  return planDay(state.store, key).blocks.map((b) => h('div', { class: 'card kit' },
+    b.problem ? h('p', { class: 'banner' }, b.problem) : h('b', {}, cap(describeAssembly(b.assembly))),
+    h('ul', { class: 'plain-list' }, b.items.map((it) => h('li', {}, `${EXERCISES[it.ex].name} — ${rangeText(it)} · ${fmtKg(it.kg)}`)))));
+}
+
+function dayActions(date, today, st) {
+  if (st === 'active') return h('a', { class: 'primary', href: '#/w' }, 'Продолжить тренировку');
+  if (st === 'done') return h('a', { class: 'secondary', href: '#/history' }, 'Тренировка записана ✓');
+  if (st === 'skipped') return h('p', { class: 'muted' }, 'Отмечен пропуск');
+  if (date > today) return h('p', { class: 'muted' }, 'Этот день ещё впереди');
+  if (date < today) return skipBlock(date);
+  return [h('a', { class: 'primary', href: '#/pain' }, 'Начать тренировку'), skipBlock(date)];
+}
+
+function backupReminder(today) {
+  const done = state.store.workouts.some((w) => w.status === 'done' && w.sets.length);
+  const last = lastBackupDate(phone);
+  if (!done || (last && last > addDays(today, -7))) return null;
+  return h('a', { class: 'banner', href: '#/backup' }, `Сохрани копию записей — ${last ? `последняя: ${fmtDate(last).toLowerCase()}` : 'копии ещё не было'}`);
+}
+
+export function startScreen(date) {
+  const today = todayLocal();
+  const sel = date ?? today;
+  const key = dayOf(sel);
+  const d = DAYS[key];
+  const st = statusOf(sel);
+  return [
+    h('header', { class: 'topbar' }, h('h2', {}, 'Дневник'), h('span', { class: 'topbar-extra' }, fmtDate(today))),
+    backupReminder(today),
+    h('div', { class: 'links weeknav' },
+      h('a', { href: `#/d/${addDays(sel, -7)}` }, '‹ Неделя назад'),
+      sel !== today ? h('a', { href: '#/' }, 'Сегодня') : null,
+      h('a', { href: `#/d/${addDays(sel, 7)}` }, 'Вперёд ›')),
+    weekStrip(sel, today),
+    h('h1', {}, d.rest ? `${fmtDate(sel)} — отдых` : `${fmtDate(sel)}: ${d.title.toLowerCase()}`),
+    d.rest ? h('p', { class: 'muted' }, d.note) : plannedBlocks(key),
+    d.rest ? null : h('div', { class: 'action-bar' }, dayActions(sel, today, st)),
+    h('div', { class: 'links' }, h('a', { href: '#/history' }, 'История'), h('a', { href: '#/backup' }, 'Копия записей')),
+  ];
+}

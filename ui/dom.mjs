@@ -1,0 +1,76 @@
+// Общие помощники экранов: разметка, числа и даты по-русски, сборка
+// словами, переходы. Тексты вставляются через textContent — никакой разметки
+// из данных.
+
+import { EXERCISES } from '../data/program.mjs';
+import { kgText } from '../logic/kit.mjs';
+
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') el.setAttribute('class', v);
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+export const go = (hash) => { location.hash = hash; };
+export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const LONG = new Intl.DateTimeFormat('ru', { weekday: 'long', day: 'numeric', month: 'long' });
+const local = (date) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+export const fmtDate = (date) => cap(LONG.format(local(date)));
+export const dayNum = (date) => Number(date.slice(8));
+
+export const fmtKg = (kg) => (kg === null ? '—' : `${kgText(kg)} кг`);
+// «15 кг × 6, 10 × 12, 10 × 12» — как в журнале; пустое — прочерком.
+export const fmtSets = (sets) => sets
+  .map((s, i) => `${s.kg === null ? '—' : kgText(s.kg)}${i === 0 && s.kg !== null ? ' кг' : ''} × ${s.reps ?? '—'}`)
+  .join(', ');
+
+// Повторы на каждую ногу или на каждую сторону (выпады и икры — ноги).
+export const perSideWord = (item) => (!item.perSide ? '' : EXERCISES[item.ex].zones.includes('legs') ? ' на ногу' : ' на сторону');
+export const rangeText = (item) => `${item.sets} × ${item.range[0]}–${item.range[1]}${perSideWord(item)}`;
+
+// Ввод числа с телефона: запятая или точка; пусто или мусор — null.
+export function parseNum(text) {
+  const t = String(text).trim().replace(',', '.');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+// back — адрес экрана или функция («туда, откуда пришёл»).
+export function topbar(title, back, extra = null) {
+  const onclick = typeof back === 'function' ? back : () => go(back);
+  return h('header', { class: 'topbar' },
+    back ? h('button', { class: 'back', type: 'button', onclick, 'aria-label': 'Назад' }, '‹ Назад') : null,
+    title ? h('h2', {}, title) : null,
+    extra ? h('span', { class: 'topbar-extra' }, extra) : null);
+}
+
+// Сборка словами: «5 × 2 + 2,5» — что надеть на одну сторону.
+const sideText = (perSide) => perSide.map((p) => (p.count > 1 ? `${kgText(p.kg)} × ${p.count}` : kgText(p.kg))).join(' + ');
+const sameSides = (layout) => layout.every((l) => sideText(l.perSide) === sideText(layout[0].perSide));
+
+// Что надеть: раскладка из kit.mjs.
+export function layoutText(layout) {
+  if (layout.every((l) => !l.perSide.length)) return 'без блинов';
+  if (layout[0].kind === 'barbell') return `на каждую сторону ${sideText(layout[0].perSide)}`;
+  if (layout.length === 2 && sameSides(layout)) return `на каждую сторону каждой гантели ${sideText(layout[0].perSide)}`;
+  return layout.map((l) => `гантель ${kgText(l.kg)} кг: на каждую сторону ${sideText(l.perSide) || 'ничего'}`).join('; ');
+}
+
+// Что добавить после разминки: только ручки, которые растут.
+export function addText(add) {
+  const grow = add.filter((l) => l.perSide.length);
+  if (add[0].kind === 'barbell') return `добавь на каждую сторону ${sideText(add[0].perSide)}`;
+  if (grow.length === add.length && sameSides(add)) return `добавь на каждую сторону каждой гантели ${sideText(add[0].perSide)}`;
+  return grow.map((l) => `на гантель, которая станет ${kgText(l.kg)} кг, добавь на каждую сторону ${sideText(l.perSide)}`).join('; ');
+}

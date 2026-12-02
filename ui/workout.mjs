@@ -1,0 +1,293 @@
+// Экраны тренировки: оценка боли перед началом (3.13), сборка и разминка
+// (3.9), подход (вес, повторы, «Сделано»), таймер отдыха, отмена последнего
+// подхода, окончание с заметкой, итог.
+
+import { DAYS, EXERCISES, MUSCLES, ZONES, VERSION } from '../data/program.mjs';
+import { planDay } from '../logic/plan.mjs';
+import { startWorkout, recordSet, undoLastSet, finishWorkout, activeWorkout } from '../logic/records.mjs';
+import { canHold, describeAssembly, lightestKg } from '../logic/kit.mjs';
+import { dayOf, todayLocal } from '../logic/week.mjs';
+import { restLeft, clock } from '../logic/rest.mjs';
+import { state, apply, phone, refresh } from './state.mjs';
+import { h, go, cap, topbar, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, rangeText, perSideWord } from './dom.mjs';
+
+const setsOf = (w, ex) => (w ? w.sets.filter((s) => s.exercise === ex) : []);
+
+// --- Отдых -----------------------------------------------------------------
+// Конец отдыха хранится отдельно от записей: это подсказка, сбой здесь
+// ничего не ломает.
+const REST_KEY = 'vlad-dnevnik.rest';
+const loadRest = () => {
+  try { return Number(phone.getItem(REST_KEY)) || 0; } catch { return 0; }
+};
+let restEndsAt = loadRest();
+const setRest = (endsAt) => {
+  restEndsAt = endsAt;
+  try { phone.setItem(REST_KEY, String(endsAt)); } catch { /* подсказка не сохранилась */ }
+};
+
+function showRest(el) {
+  const left = restLeft(restEndsAt, Date.now());
+  el.classList.toggle('over', left === 0);
+  el.querySelector('.rest-clock').textContent = left === 0 ? 'Можно' : clock(left);
+  el.querySelector('.rest-label').textContent = left === 0 ? 'Отдых окончен' : 'Отдых';
+}
+
+function restStrip() {
+  if (!restEndsAt) return null;
+  const el = h('div', { class: 'rest', 'data-rest': '' },
+    h('span', { class: 'rest-label' }),
+    h('span', { class: 'rest-clock', role: 'timer' }),
+    h('button', { class: 'chip', type: 'button', onclick: () => { setRest(Math.max(restEndsAt, Date.now()) + 15_000); tick(); } }, '+15 с'),
+    h('button', { class: 'chip', type: 'button', onclick: () => { setRest(0); refresh(); } }, 'Скрыть'));
+  showRest(el);
+  return el;
+}
+
+// Раз в полсекунды обновляем только цифры таймера, не перерисовывая экран
+// (иначе сбивался бы ввод с клавиатуры).
+const tick = () => document.querySelectorAll('[data-rest]').forEach(showRest);
+setInterval(tick, 500);
+
+// Экран не гаснет, пока идёт тренировка (если телефон это умеет).
+let wakeLock = null;
+export async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock?.request('screen');
+      wakeLock?.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch {
+    wakeLock = null;
+  }
+}
+
+function elapsedText(w) {
+  const t = (w?.sets ?? []).map((s) => Date.parse(s.at)).filter(Number.isFinite);
+  return t.length ? `${Math.round((Date.now() - Math.min(...t)) / 60_000)} мин` : null;
+}
+
+// Число крупно с кнопками «−» и «+»; ввод с клавиатуры тоже работает.
+function stepper(label, unit, value, { step, min, max = Infinity, decimal, onchange }) {
+  const input = h('input', {
+    class: 'big-value', type: 'text', inputmode: decimal ? 'decimal' : 'numeric',
+    value: value === null ? '' : String(value).replace('.', ','), 'aria-label': label, autocomplete: 'off', placeholder: '—',
+    oninput: (ev) => onchange(parseNum(ev.target.value), false),
+  });
+  const shift = (d) => onchange(Math.min(max, Math.max(min, (value ?? min) + d)), true);
+  return h('div', { class: decimal ? 'stepper' : 'stepper reps' },
+    h('button', { class: 'step', type: 'button', 'aria-label': `${label}: меньше`, onclick: () => shift(-step) }, '−'),
+    h('label', { class: 'stepper-mid' }, input, h('span', { class: 'unit' }, unit)),
+    h('button', { class: 'step', type: 'button', 'aria-label': `${label}: больше`, onclick: () => shift(step) }, '+'));
+}
+
+// --- Оценка боли перед тренировкой (3.13) -----------------------------------
+const PAIN_WORDS = ['не болит', 'чуть-чуть', 'чуть-чуть', 'слегка', 'слегка', 'заметно', 'заметно', 'сильно', 'сильно', 'очень сильно', 'очень сильно'];
+const dayZones = (key) => Object.keys(ZONES)
+  .filter((z) => DAYS[key].blocks.some((b) => b.items.some((i) => EXERCISES[i.ex].zones.includes(z))));
+let painDraft = null;
+
+export function painScreen() {
+  const today = todayLocal();
+  const key = dayOf(today);
+  const d = DAYS[key];
+  if (d.rest) return [topbar(null, '#/'), h('h1', {}, 'Сегодня отдых'), h('p', { class: 'muted' }, d.note)];
+  if (activeWorkout(state.store, today)) return workoutScreen();
+  const zones = dayZones(key);
+  if (painDraft?.date !== today) painDraft = { date: today, values: Object.fromEntries(zones.map((z) => [z, 0])) };
+  const set = (z) => (v, rerender) => {
+    if (v === null || !Number.isInteger(v) || v < 0 || v > 10) return;
+    painDraft.values[z] = v;
+    if (rerender) refresh();
+  };
+  return [
+    topbar(null, '#/'),
+    h('h1', {}, `${d.name}: ${d.title.toLowerCase()}`),
+    h('p', {}, 'Как болят мышцы после прошлых тренировок?'),
+    h('p', { class: 'banner' }, 'Это шкала боли, а не готовности: 0 — не болит, 10 — болит очень сильно.'),
+    zones.map((z) => h('div', { class: 'card pain-row' },
+      h('span', { class: 'eyebrow' }, ZONES[z]),
+      stepper(ZONES[z], PAIN_WORDS[painDraft.values[z]], painDraft.values[z], { step: 1, min: 0, max: 10, decimal: false, onchange: set(z) }))),
+    h('div', { class: 'action-bar' }, h('button', {
+      class: 'primary', type: 'button',
+      onclick: () => {
+        const id = `${today}-${Date.now().toString(36)}`;
+        const pain = { ...painDraft.values };
+        if (apply((s) => startWorkout(s, { id, date: today, day: key, program: VERSION, pain }))) {
+          painDraft = null;
+          setRest(0);
+          go('#/w');
+        }
+      },
+    }, 'Начать тренировку')),
+  ];
+}
+
+// --- Экран: тренировка -----------------------------------------------------
+const notStarted = () => [topbar(null, '#/'), h('h1', {}, 'Тренировка не начата'), h('a', { class: 'primary', href: '#/' }, 'На главную')];
+
+function exerciseRow(it, w) {
+  const today = setsOf(w, it.ex);
+  const done = today.length;
+  const complete = done >= it.sets;
+  const note = done ? `${complete ? '✓ ' : ''}сделано ${done} из ${it.sets}` : (it.pain ?? it.advice).text;
+  return h('a', { class: `exercise${complete ? ' complete' : done ? ' started' : ''}`, href: `#/w/${it.ex}` },
+    h('span', { class: 'name' }, EXERCISES[it.ex].name),
+    h('span', { class: 'dose' }, h('b', {}, fmtKg(today.at(-1)?.kg ?? it.kg)), h('span', {}, rangeText(it))),
+    h('span', { class: 'status' }, note));
+}
+
+// Блок: что собрать (и разминка в первом, пока первое упражнение не начато),
+// потом упражнения этого блока.
+function blockCard(b, i, w) {
+  const first = b.items[0];
+  const warm = b.warmup && setsOf(w, first.ex).length === 0;
+  let kit;
+  if (b.problem) kit = h('p', { class: 'banner' }, b.problem);
+  else if (warm) {
+    kit = [
+      h('b', {}, `Сначала ${describeAssembly(b.warmup.assembly)}`),
+      h('p', { class: 'muted small' }, layoutText(b.warmup.from)),
+      h('p', { class: 'warm' }, `Разминка: 10 лёгких повторов, упражнение «${EXERCISES[first.ex].name}». Потом ${addText(b.warmup.add)} — получится ${describeAssembly(b.assembly)}.`),
+    ];
+  } else {
+    kit = [h('b', {}, cap(describeAssembly(b.assembly))), h('p', { class: 'muted small' }, layoutText(b.warmup?.to ?? b.layout))];
+  }
+  return h('section', { class: 'card kit' },
+    h('span', { class: 'eyebrow' }, i === 0 ? 'Собери' : 'Пересборка'),
+    kit,
+    h('ul', { class: 'exercise-list' }, b.items.map((it) => h('li', {}, exerciseRow(it, w)))));
+}
+
+// Последний записанный подход идущей тренировки и его отмена.
+function undoLine(w) {
+  const last = w.sets.at(-1);
+  if (!last) return null;
+  return h('div', { class: 'undo' },
+    h('span', {}, h('span', { class: 'muted' }, 'Записано: '), `${EXERCISES[last.exercise].name}, ${fmtSets([last])}`),
+    h('button', {
+      class: 'link-button', type: 'button',
+      onclick: () => { if (apply((s) => undoLastSet(s, w.id))) { setRest(0); refresh(); } },
+    }, 'Отменить'));
+}
+
+// Закончить — в два нажатия: после этого записи тренировки не меняются.
+let noteDraft = { id: null, text: '' };
+function finishSection(w) {
+  if (!w.sets.length) return null;
+  if (noteDraft.id !== w.id) noteDraft = { id: w.id, text: '' };
+  let armed = false;
+  const btn = h('button', {
+    class: 'secondary', type: 'button',
+    onclick: () => {
+      if (!armed) { armed = true; btn.textContent = 'Точно? Нажми ещё раз'; return; }
+      if (apply((s) => finishWorkout(s, w.id, noteDraft.text.trim()))) { setRest(0); go(`#/done/${w.id}`); }
+    },
+  }, 'Закончить тренировку');
+  return h('section', { class: 'card' },
+    undoLine(w),
+    h('label', { class: 'eyebrow', for: 'note' }, 'Заметка — что тяжело, что болит'),
+    h('textarea', { id: 'note', oninput: (ev) => { noteDraft.text = ev.target.value; } }, noteDraft.text),
+    btn);
+}
+
+export function workoutScreen() {
+  const w = activeWorkout(state.store, todayLocal());
+  if (!w) return notStarted();
+  const plan = planDay(state.store, w.day, { pain: w.pain, except: w.id });
+  return [
+    topbar(null, '#/', elapsedText(w)),
+    h('h1', {}, plan.title),
+    restStrip(),
+    plan.blocks.map((b, i) => blockCard(b, i, w)),
+    finishSection(w),
+  ];
+}
+
+// --- Экран: подход ---------------------------------------------------------
+// Черновик значений: живёт, пока не нажато «Сделано» или не открыт другой
+// подход.
+let draft = null;
+const validSet = (it, d) => d.kg !== null && canHold(it.uses, d.kg) && Number.isInteger(d.reps) && d.reps >= 1;
+
+export function setScreen(exId) {
+  const w = activeWorkout(state.store, todayLocal());
+  if (!w) return notStarted();
+  const it = planDay(state.store, w.day, { pain: w.pain, except: w.id }).blocks.flatMap((b) => b.items).find((x) => x.ex === exId);
+  if (!it) return null;
+  const done = setsOf(w, exId);
+  const n = done.length;
+  const key = `${w.id}:${exId}:${n}`;
+  // Как прошлый подход сегодня; в первом — вес и повторы из подсказки.
+  if (draft?.key !== key) draft = { key, kg: done.at(-1)?.kg ?? it.kg, reps: done.at(-1)?.reps ?? it.reps[0] };
+  const complete = n >= it.sets;
+  const warning = h('p', { class: 'banner', hidden: draft.kg === null || canHold(it.uses, draft.kg) }, 'Такой вес из набора не собрать');
+
+  const doneButton = h('button', {
+    class: complete ? 'secondary' : 'primary', type: 'button', disabled: !validSet(it, draft),
+    onclick: () => {
+      const set = { exercise: exId, kg: draft.kg, reps: draft.reps, at: new Date().toISOString() };
+      if (!apply((s) => recordSet(s, w.id, set))) return;
+      setRest(Date.now() + it.rest * 1000);
+      if (n + 1 >= it.sets) go('#/w');
+      else refresh();
+    },
+  }, complete ? 'Записать ещё подход' : 'Сделано');
+
+  const update = (field) => (value, rerender) => {
+    draft[field] = value;
+    if (rerender) refresh();
+    else {
+      doneButton.disabled = !validSet(it, draft);
+      warning.hidden = field !== 'kg' || value === null || canHold(it.uses, value);
+    }
+  };
+
+  return [
+    topbar(null, '#/w', elapsedText(w)),
+    h('h1', {}, EXERCISES[exId].name),
+    h('p', { class: 'muted' }, complete
+      ? `Все ${it.sets} подхода по программе сделаны`
+      : `Подход ${n + 1} из ${it.sets} · цель ${it.range[0]}–${it.range[1]} повторов${perSideWord(it)}`),
+    it.pain ? h('p', { class: `advice ${it.pain.kind}` }, it.pain.text) : null,
+    h('p', { class: `advice ${it.advice.kind}` }, it.advice.text),
+    h('div', { class: 'card steppers' },
+      stepper('Вес', it.uses === 'barbell' ? 'кг — вся штанга' : 'кг — одна гантель', draft.kg,
+        { step: 5, min: lightestKg(it.uses), decimal: true, onchange: update('kg') }),
+      stepper('Повторы', `повторов${perSideWord(it)}`, draft.reps, { step: 1, min: 1, decimal: false, onchange: update('reps') }),
+      warning),
+    h('p', { class: 'muted small' }, it.last ? `Прошлый раз, ${fmtDate(it.last.date).toLowerCase()}: ${fmtSets(it.last.sets)}` : 'В этой программе ещё не делал'),
+    n ? h('p', { class: 'small' }, `Сегодня: ${fmtSets(done)}`) : null,
+    restStrip(),
+    h('a', { class: 'link-button', href: `#/x/${exId}` }, 'Как делать'),
+    h('div', { class: 'action-bar' },
+      undoLine(w),
+      complete ? h('a', { class: 'primary', href: '#/w' }, 'К списку упражнений') : null,
+      doneButton),
+  ];
+}
+
+// --- Итог ------------------------------------------------------------------
+export function summaryScreen(id) {
+  const w = state.store.workouts.find((x) => x.id === id);
+  if (!w) return null;
+  const order = [...new Set(w.sets.map((s) => s.exercise))];
+  const t = w.sets.map((s) => Date.parse(s.at)).filter(Number.isFinite);
+  const minutes = t.length > 1 ? Math.round((Math.max(...t) - Math.min(...t)) / 60_000) : 0;
+  return [
+    topbar(null, '#/'),
+    h('h1', {}, 'Тренировка записана'),
+    h('div', { class: 'stats' },
+      h('div', { class: 'stat' }, h('b', {}, w.sets.length), h('span', { class: 'muted small' }, 'подходов')),
+      h('div', { class: 'stat' }, h('b', {}, order.length), h('span', { class: 'muted small' }, 'упражнений')),
+      h('div', { class: 'stat' }, h('b', {}, minutes), h('span', { class: 'muted small' }, 'минут'))),
+    h('ul', { class: 'card sets-list' }, order.map((ex) => h('li', {},
+      h('span', {}, EXERCISES[ex].name), h('span', {}, fmtSets(w.sets.filter((s) => s.exercise === ex)))))),
+    w.note ? h('p', { class: 'muted' }, `«${w.note}»`) : null,
+    h('p', { class: 'muted small' }, `Главное сегодня: ${[...new Set(order.map((ex) => MUSCLES[EXERCISES[ex].main].toLowerCase()))].join(', ')}.`),
+    h('div', { class: 'action-bar' }, h('a', { class: 'primary', href: '#/' }, 'На главную')),
+  ];
+}

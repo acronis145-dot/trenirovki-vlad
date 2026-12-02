@@ -1,0 +1,224 @@
+/* Тёмный вид, как у Евы (Р-10), главный цвет — синий, как в старом
+   приложении. Экран для дома: телефон лежит рядом, в руках гантели; цели
+   касания не меньше 44 точек, главное действие внизу, в зоне большого
+   пальца; крупные цифры читаются на ходу. Отступы от «чёлки» и полосы
+   жестов — env(safe-area-inset-*). */
+
+:root {
+  --bg: #111412;
+  --surface: #191d1a;
+  --surface-2: #252a26;
+  --text: #e8ebe7;
+  --muted: #9aa39b;
+  --accent: #7ea6f0;
+  --accent-dim: #2a3d63;
+  --on-accent: #0c1424;
+  --today: #d9a400;
+  --up: #7dd3a8;
+  --warn-bg: #3a2a14;
+  --warn-text: #ffd59a;
+  --error-bg: #3d1614;
+  --error-text: #ffb4ab;
+  --radius: 18px;
+  --tap: 52px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+/* Скрытое скрыто, даже если у элемента свой display (плашки, кнопки). */
+[hidden] { display: none !important; }
+
+/* Safari на iPhone рисует кнопки и поля по-своему — отключаем, вид задают
+   наши правила. */
+button, input, textarea { -webkit-appearance: none; appearance: none; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  max-width: 560px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + 8px) 16px calc(env(safe-area-inset-bottom) + 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+h1 { font-size: 28px; line-height: 1.15; margin: 4px 0 0; letter-spacing: -0.02em; font-weight: 750; }
+h2 { font-size: 20px; margin: 0; }
+p { margin: 0; }
+a { color: var(--accent); }
+
+.muted { color: var(--muted); }
+.small { font-size: 15px; }
+.eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+/* Верхняя строка: «назад», заголовок, справа — время тренировки */
+.topbar { display: flex; align-items: center; gap: 8px; min-height: var(--tap); }
+.topbar h2 { flex: 1; }
+.topbar-extra { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.back {
+  min-width: var(--tap); min-height: var(--tap);
+  border: 0; background: none; color: var(--accent);
+  font: inherit; padding: 0 8px 0 0; text-align: left; cursor: pointer;
+}
+
+/* Предупреждения: копия, ошибка сохранения, сборка не сходится */
+.banner {
+  display: block;
+  background: var(--warn-bg); color: var(--warn-text);
+  border-radius: 14px; padding: 10px 14px; font-size: 15px; text-decoration: none;
+}
+.banner.error { background: var(--error-bg); color: var(--error-text); font-weight: 600; }
+
+.card { background: var(--surface); border-radius: var(--radius); padding: 16px; display: grid; gap: 8px; }
+
+/* Неделя: семь дней с субботы */
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.daybtn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 64px; border: 2px solid transparent; border-radius: 14px;
+  background: var(--surface); color: var(--text); text-decoration: none; font-size: 13px;
+}
+.daybtn b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.daybtn.rest { background: none; color: var(--muted); }
+.daybtn.today { box-shadow: inset 0 -3px 0 var(--today); }
+.daybtn[aria-current="true"] { border-color: var(--accent); }
+.daybtn .mark { font-size: 13px; line-height: 1; min-height: 13px; }
+.mark.done { color: var(--up); }
+.mark.skipped { color: var(--warn-text); }
+.mark.active { color: var(--accent); }
+
+/* Главное действие экрана — прилипает к низу */
+.action-bar {
+  position: sticky; bottom: 0; margin-top: auto;
+  display: grid; gap: 8px;
+  padding: 12px 0 calc(env(safe-area-inset-bottom) + 4px);
+  background: linear-gradient(to top, var(--bg) 75%, transparent);
+}
+.primary, .secondary {
+  display: block; width: 100%; min-height: 58px;
+  border-radius: var(--radius);
+  font: inherit; font-size: 19px; font-weight: 750; cursor: pointer;
+  text-align: center; text-decoration: none; line-height: 58px;
+}
+.primary { border: 0; background: var(--accent); color: var(--on-accent); }
+.secondary { border: 2px solid var(--accent); background: none; color: var(--accent); line-height: 54px; }
+.primary:disabled, .secondary:disabled { opacity: 0.35; cursor: default; }
+.link-button {
+  min-height: var(--tap); border: 0; background: none; color: var(--accent);
+  font: inherit; padding: 0; cursor: pointer; text-align: left; align-self: flex-start;
+}
+.links { display: flex; gap: 20px; flex-wrap: wrap; }
+.links a { min-height: var(--tap); display: inline-flex; align-items: center; }
+.weeknav { justify-content: space-between; flex-wrap: nowrap; gap: 8px; }
+
+/* Сборка: что надеть на ручки */
+.kit { border-left: 4px solid var(--accent); }
+.kit b { font-size: 19px; }
+.kit .warm { border-top: 1px solid var(--surface-2); padding-top: 8px; }
+
+/* Упражнения дня */
+.exercise-list { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.exercise {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center;
+  width: 100%; min-height: 72px;
+  background: var(--surface-2); color: var(--text);
+  border: 0; border-left: 4px solid transparent; border-radius: 16px;
+  padding: 12px 14px; font: inherit; text-align: left; cursor: pointer; text-decoration: none;
+}
+.exercise.started { border-left-color: var(--accent); }
+.exercise.complete { opacity: 0.65; }
+.exercise.complete .status { color: var(--up); }
+.exercise .name { font-weight: 700; }
+.exercise .dose { grid-row: 1 / span 2; grid-column: 2; text-align: right; }
+.exercise .dose b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.exercise .dose span { font-size: 14px; color: var(--muted); }
+.exercise .status { grid-column: 1; font-size: 14px; color: var(--muted); }
+.plain-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+
+/* Советы: вес, повторы, боль */
+.advice { display: inline-block; justify-self: start; border-radius: 12px; padding: 6px 12px; font-size: 15px; background: var(--surface-2); }
+.advice.up { color: var(--up); }
+.advice.back, .advice.ceiling, .advice.lighter { background: var(--warn-bg); color: var(--warn-text); }
+.advice.skip { background: var(--error-bg); color: var(--error-text); font-weight: 600; }
+
+/* Таймер отдыха */
+.rest {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface); border-radius: 16px; padding: 8px 8px 8px 16px;
+}
+.rest-label { color: var(--muted); flex: 1; }
+.rest-clock { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
+.rest.over { background: #16352a; }
+.rest.over .rest-clock, .rest.over .rest-label { color: var(--up); }
+.chip {
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px;
+  background: var(--surface-2); color: var(--accent); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer;
+}
+
+/* Отмена последнего подхода */
+.undo {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--surface); border-radius: 14px; padding: 0 0 0 14px; font-size: 15px;
+}
+.undo .link-button { padding: 0 14px; font-weight: 650; align-self: center; }
+
+/* Числа крупно: вес, повторы, боль */
+.steppers { display: grid; gap: 12px; }
+.stepper { display: grid; grid-template-columns: 60px 1fr 60px; gap: 10px; align-items: center; }
+.step {
+  min-height: 60px; border: 0; border-radius: 16px;
+  background: var(--surface-2); color: var(--text);
+  font: inherit; font-size: 30px; cursor: pointer; touch-action: manipulation;
+}
+.stepper-mid { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+/* Не меньше 16px — иначе Safari увеличивает страницу при вводе */
+.big-value {
+  width: 100%; min-width: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  background: none; color: var(--accent);
+  font: inherit; font-size: 46px; font-weight: 800; line-height: 1.1; text-align: center;
+  font-variant-numeric: tabular-nums; padding: 0;
+}
+.stepper.reps .big-value { color: var(--text); font-size: 38px; }
+.big-value:focus { outline: none; border-bottom-color: var(--accent); }
+.unit { font-size: 13px; color: var(--muted); }
+
+/* Оценка боли: зона, число, слово */
+.pain-row { display: grid; gap: 6px; }
+.pain-row .stepper { grid-template-columns: 60px 1fr 60px; }
+.pain-word { font-size: 14px; color: var(--muted); }
+
+/* Заметка */
+textarea {
+  width: 100%; min-height: 88px; border: 0; border-radius: 14px;
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 17px; padding: 12px;
+}
+
+/* История и итог: пары «название — значение» */
+.pairs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pairs li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pairs li > :last-child { font-variant-numeric: tabular-nums; }
+/* Подходы по упражнениям: название, под ним подходы */
+.sets-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sets-list li { display: grid; gap: 0; }
+.sets-list li > :first-child { color: var(--muted); font-size: 15px; }
+.sets-list li > :last-child { font-variant-numeric: tabular-nums; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { background: var(--surface); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.stat b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .exercise, .primary, .step, .daybtn { transition: transform 80ms ease; }
+  .exercise:active, .primary:active, .step:active, .daybtn:active { transform: scale(0.985); }
+}
