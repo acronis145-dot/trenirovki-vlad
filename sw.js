@@ -1,5 +1,5 @@
 // Собрано инструменты/сайт.mjs — вручную не править.
-const CACHE = 'dnevnik-be5438783ac4';
+const CACHE = 'dnevnik-0a354a43e0dd';
 const FILES = [
   "./",
   "data/pictures.mjs",
@@ -36,6 +36,7 @@ const FILES = [
   "images/woodchop-1.webp",
   "images/woodchop-2.webp",
   "index.html",
+  "logic/cloud.mjs",
   "logic/journal.mjs",
   "logic/kit.mjs",
   "logic/plan.mjs",
@@ -48,6 +49,7 @@ const FILES = [
   "styles.css",
   "ui/backup.mjs",
   "ui/card.mjs",
+  "ui/cloud.mjs",
   "ui/dom.mjs",
   "ui/history.mjs",
   "ui/main.mjs",

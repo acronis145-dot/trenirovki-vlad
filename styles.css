@@ -213,11 +213,14 @@ a { color: var(--accent); }
 .pain-row .stepper { grid-template-columns: 60px 1fr 60px; }
 .pain-word { font-size: 14px; color: var(--muted); }
 
-/* Заметка */
-textarea {
-  width: 100%; min-height: 88px; border: 0; border-radius: 14px;
+/* Заметка и адрес таблицы; шрифт не меньше 16 точек — иначе Safari
+   увеличивает страницу при вводе */
+textarea, .text-input {
+  width: 100%; border: 0; border-radius: 14px;
   background: var(--surface-2); color: var(--text); font: inherit; font-size: 17px; padding: 12px;
 }
+textarea { min-height: 88px; }
+.text-input { min-height: var(--tap); }
 
 /* История и итог: пары «название — значение» */
 .pairs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

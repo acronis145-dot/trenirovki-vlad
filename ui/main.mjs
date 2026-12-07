@@ -1,7 +1,7 @@
 // Вход в приложение: выбор экрана по адресу (#/…), запуск.
 // Экраны: start.mjs (неделя и день), workout.mjs (боль, тренировка, подход,
 // итог), card.mjs (как делать), history.mjs (история), backup.mjs (копия
-// записей). Записи — state.mjs.
+// записей), cloud.mjs (копия в Google-таблицу). Записи — state.mjs.
 
 import { keeper, state, setRerender } from './state.mjs';
 import { h, topbar } from './dom.mjs';
@@ -10,6 +10,7 @@ import { painScreen, workoutScreen, setScreen, summaryScreen, keepAwake } from '
 import { cardScreen } from './card.mjs';
 import { historyScreen } from './history.mjs';
 import { backupScreen, brokenScreen } from './backup.mjs';
+import { syncIfNeeded } from './cloud.mjs';
 
 const app = document.getElementById('app');
 
@@ -46,10 +47,14 @@ function render(scroll = true) {
   app.replaceChildren(...[saveErrorBanner(), view() ?? notFound()].flat(3).filter(Boolean));
   if (scroll) window.scrollTo(0, 0);
   keepAwake(keeper.ok && (screen === 'w' || screen === 'pain'));
+  // Закончил тренировку или открыл приложение на следующий день — новые
+  // записи уходят в таблицу.
+  syncIfNeeded();
 }
 
 setRerender(() => render(false));
 addEventListener('hashchange', () => render());
+addEventListener('online', () => syncIfNeeded(true));
 // Вернулся в приложение: после полуночи — уже новый день (урок старого
 // приложения); Safari мог снять запрет гаснуть экрану.
 document.addEventListener('visibilitychange', () => {
