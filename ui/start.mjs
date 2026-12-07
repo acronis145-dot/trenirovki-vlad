@@ -8,7 +8,7 @@ import { lastBackupDate } from '../logic/storage.mjs';
 import { describeAssembly } from '../logic/kit.mjs';
 import { addDays, dayOf, todayLocal, weekDates } from '../logic/week.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
-import { h, cap, fmtDate, dayNum, fmtKg, rangeText } from './dom.mjs';
+import { h, cap, fmtDate, dayNum, fmtKg, rangeText, deloadNote } from './dom.mjs';
 
 // Состояние дня по записям: идёт, сделан, пропущен или ничего.
 function statusOf(date) {
@@ -54,10 +54,11 @@ function skipBlock(date) {
     h('button', { class: 'link-button', type: 'button', onclick: () => { skipArmed = null; refresh(); } }, 'Отмена'));
 }
 
-function plannedBlocks(key) {
-  return planDay(state.store, key).blocks.map((b) => h('div', { class: 'card kit' },
+function plannedBlocks(key, date) {
+  const plan = planDay(state.store, key, { date });
+  return [deloadNote(plan), plan.blocks.map((b) => h('div', { class: 'card kit' },
     b.problem ? h('p', { class: 'banner' }, b.problem) : h('b', {}, cap(describeAssembly(b.assembly))),
-    h('ul', { class: 'plain-list' }, b.items.map((it) => h('li', {}, `${EXERCISES[it.ex].name} — ${rangeText(it)} · ${fmtKg(it.kg)}`)))));
+    h('ul', { class: 'plain-list' }, b.items.map((it) => h('li', {}, `${EXERCISES[it.ex].name} — ${rangeText(it)} · ${fmtKg(it.kg)}`)))))];
 }
 
 function dayActions(date, today, st) {
@@ -91,7 +92,7 @@ export function startScreen(date) {
       h('a', { href: `#/d/${addDays(sel, 7)}` }, 'Вперёд ›')),
     weekStrip(sel, today),
     h('h1', {}, d.rest ? `${fmtDate(sel)} — отдых` : `${fmtDate(sel)}: ${d.title.toLowerCase()}`),
-    d.rest ? h('p', { class: 'muted' }, d.note) : plannedBlocks(key),
+    d.rest ? h('p', { class: 'muted' }, d.note) : plannedBlocks(key, sel),
     d.rest ? null : h('div', { class: 'action-bar' }, dayActions(sel, today, st)),
     h('div', { class: 'links' }, h('a', { href: '#/history' }, 'История'), h('a', { href: '#/backup' }, 'Копия записей')),
   ];

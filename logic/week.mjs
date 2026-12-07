@@ -18,6 +18,8 @@ const fromUtc = (t) => new Date(t).toISOString().slice(0, 10);
 
 export const addDays = (date, n) => fromUtc(toUtc(date) + n * DAY_MS);
 
+export const daysBetween = (from, to) => Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
+
 // День программы ('sat' … 'fri') для даты.
 export const dayOf = (date) => WEEK[(new Date(toUtc(date)).getUTCDay() + 1) % 7];
 

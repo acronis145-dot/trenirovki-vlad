@@ -36,6 +36,10 @@ export const fmtSets = (sets) => sets
 
 // Повторы на каждую ногу или на каждую сторону (выпады и икры — ноги).
 export const perSideWord = (item) => (!item.perSide ? '' : EXERCISES[item.ex].zones.includes('legs') ? ' на ногу' : ' на сторону');
+// Разгрузочная неделя (3.14): видно на главном и на экране тренировки.
+export const deloadNote = (plan) => (plan?.deload
+  ? h('p', { class: 'advice hold' }, 'Разгрузочная неделя: в каждом упражнении на подход меньше, вес тот же')
+  : null);
 export const rangeText = (item) => `${item.sets} × ${item.range[0]}–${item.range[1]}${perSideWord(item)}`;
 
 // Ввод числа с телефона: запятая или точка; пусто или мусор — null.

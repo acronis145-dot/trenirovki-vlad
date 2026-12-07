@@ -11,7 +11,7 @@ import { restLeft, clock } from '../logic/rest.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
 import { exercisePicture } from './card.mjs';
 import { PICTURES } from '../data/pictures.mjs';
-import { h, go, cap, topbar, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, rangeText, perSideWord } from './dom.mjs';
+import { h, go, cap, topbar, deloadNote, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, rangeText, perSideWord } from './dom.mjs';
 
 const setsOf = (w, ex) => (w ? w.sets.filter((s) => s.exercise === ex) : []);
 
@@ -201,10 +201,11 @@ function finishSection(w) {
 export function workoutScreen() {
   const w = activeWorkout(state.store, todayLocal());
   if (!w) return notStarted();
-  const plan = planDay(state.store, w.day, { pain: w.pain, except: w.id });
+  const plan = planDay(state.store, w.day, { date: w.date, pain: w.pain, except: w.id });
   return [
     topbar(null, '#/', elapsedText(w)),
     h('h1', {}, plan.title),
+    deloadNote(plan),
     restStrip(),
     plan.blocks.map((b, i) => blockCard(b, i, w)),
     finishSection(w),
@@ -220,7 +221,7 @@ const validSet = (it, d) => d.kg !== null && canHold(it.uses, d.kg) && Number.is
 export function setScreen(exId) {
   const w = activeWorkout(state.store, todayLocal());
   if (!w) return notStarted();
-  const it = planDay(state.store, w.day, { pain: w.pain, except: w.id }).blocks.flatMap((b) => b.items).find((x) => x.ex === exId);
+  const it = planDay(state.store, w.day, { date: w.date, pain: w.pain, except: w.id }).blocks.flatMap((b) => b.items).find((x) => x.ex === exId);
   if (!it) return null;
   const done = setsOf(w, exId);
   const n = done.length;

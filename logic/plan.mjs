@@ -2,18 +2,27 @@
 // упражнении. Неприкосновенная зона: веса — безопасность Владислава
 // (конституция 3.10–3.13). Только расчёт: записи не меняет.
 
-import { DAYS, EXERCISES, SINCE } from '../data/program.mjs';
+import { DAYS, DELOAD_EVERY, EXERCISES, FIRST_WEEK, SINCE } from '../data/program.mjs';
 import { assemble, canHold, describeAssembly, kgText, lightestKg, warmupFor } from './kit.mjs';
+import { daysBetween, weekStart } from './week.mjs';
 
 const workSets = (w, ex) => w.sets.filter((s) => s.exercise === ex && s.kg !== null && s.reps !== null);
 
+// Разгрузочная неделя (3.14): каждая DELOAD_EVERY-я, считая с FIRST_WEEK.
+export function isDeload(date) {
+  const n = daysBetween(weekStart(FIRST_WEEK), weekStart(date)) / 7;
+  return n >= 0 && (n + 1) % DELOAD_EVERY === 0;
+}
+
 // Подходы упражнения в последний раз по этой версии программы (4.4: после
 // смены программы веса берутся из новой). except — идущая сегодня
-// тренировка: она не «прошлый раз». Не делалось — null.
+// тренировка: она не «прошлый раз». Разгрузочная неделя тоже не «прошлый
+// раз»: подходов в ней меньше нарочно, вес после неё считается от недели до
+// неё. Не делалось — null.
 export function lastTime(store, ex, except = null) {
   let found = null;
   for (const w of store.workouts) {
-    if (w.id === except || w.status !== 'done' || w.date < SINCE) continue;
+    if (w.id === except || w.status !== 'done' || w.date < SINCE || isDeload(w.date)) continue;
     const sets = workSets(w, ex);
     if (sets.length && (!found || w.date >= found.date)) found = { date: w.date, sets };
   }
@@ -93,22 +102,25 @@ function check(assembly) {
   return r.ok ? { assembly, layout: r.layout } : { problem: `${describeAssembly(assembly)}: ${r.problem}` };
 }
 
-// План дня. pain — оценка боли перед тренировкой; except — идущая
-// тренировка. → { title, blocks: [{ assembly, layout, problem, warmup,
-// items: [{ ...строка программы, kg, reps, advice, pain, last }] }] }.
-export function planDay(store, day, { pain = {}, except = null } = {}) {
+// План дня. date — день тренировки (для разгрузочной недели); pain — оценка
+// боли перед тренировкой; except — идущая тренировка. → { title, deload,
+// blocks: [{ assembly, layout, problem, warmup, items: [{ ...строка
+// программы, kg, reps, advice, pain, last }] }] }.
+export function planDay(store, day, { date = null, pain = {}, except = null } = {}) {
   const d = DAYS[day];
   if (!d || d.rest) return null;
+  const deload = date !== null && isDeload(date);
   const blocks = d.blocks.map((b, bi) => {
     const items = b.items.map((it) => {
       const last = lastTime(store, it.ex, except);
       const p = progression(it, last);
-      return { ...it, kg: p.kg, reps: p.reps, range: it.reps, advice: p.advice, last, pain: painAdvice(it.ex, it.uses, p.kg, pain) };
+      const sets = deload ? Math.max(1, it.sets - 1) : it.sets;
+      return { ...it, sets, kg: p.kg, reps: p.reps.slice(0, sets), range: it.reps, advice: p.advice, last, pain: painAdvice(it.ex, it.uses, p.kg, pain) };
     });
     const a = blockAssembly(items);
     const first = items[0];
     const warmup = bi === 0 && a.assembly ? warmupFor(a.assembly, first.uses, first.kg) : null;
     return { ...a, warmup, items };
   });
-  return { title: d.title, name: d.name, blocks };
+  return { title: d.title, name: d.name, deload, blocks };
 }
