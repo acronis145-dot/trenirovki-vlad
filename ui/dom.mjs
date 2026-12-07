@@ -41,6 +41,13 @@ export const deloadNote = (plan) => (plan?.deload
   ? h('p', { class: 'advice hold' }, 'Разгрузочная неделя: в каждом упражнении на подход меньше, вес тот же')
   : null);
 export const rangeText = (item) => `${item.sets} × ${item.range[0]}–${item.range[1]}${perSideWord(item)}`;
+// «1 подход», «2 подхода», «5 подходов».
+export const setsWord = (n) => {
+  const d = n % 10;
+  const dd = n % 100;
+  if (d === 1 && dd !== 11) return 'подход';
+  return d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? 'подхода' : 'подходов';
+};
 
 // Ввод числа с телефона: запятая или точка; пусто или мусор — null.
 export function parseNum(text) {
@@ -69,6 +76,20 @@ export function layoutText(layout) {
   if (layout[0].kind === 'barbell') return `на каждую сторону ${sideText(layout[0].perSide)}`;
   if (layout.length === 2 && sameSides(layout)) return `на каждую сторону каждой гантели ${sideText(layout[0].perSide)}`;
   return layout.map((l) => `гантель ${kgText(l.kg)} кг: на каждую сторону ${sideText(l.perSide) || 'ничего'}`).join('; ');
+}
+
+// Смена блинов перед упражнением (kit.changeTo): «гантель 20 → 15 кг — с
+// каждой стороны сними 5 и надень 2,5».
+const moveText = (c) => [c.remove.length ? `сними ${sideText(c.remove)}` : null, c.add.length ? `надень ${sideText(c.add)}` : null]
+  .filter(Boolean).join(' и ');
+export function changeText(change) {
+  const cs = change.changes;
+  const one = (c, what) => (c.from === null
+    ? `${what} ${kgText(c.kg)} кг — на каждую сторону ${sideText(c.add)}`
+    : `${what} ${kgText(c.from)} → ${kgText(c.kg)} кг — с каждой стороны ${moveText(c)}`);
+  if (cs[0].kind === 'barbell') return one(cs[0], 'штанга');
+  if (cs.length === 2 && cs[0].from === cs[1].from && cs[0].kg === cs[1].kg && moveText(cs[0]) === moveText(cs[1])) return one(cs[0], 'обе гантели');
+  return cs.map((c) => one(c, c.from === null ? 'вторая гантель' : 'гантель')).join('; ');
 }
 
 // Что добавить после разминки: только ручки, которые растут.

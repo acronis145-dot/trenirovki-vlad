@@ -16,6 +16,9 @@ export const PLATES = Object.freeze([
 export const BARBELL_BASE_KG = 2;
 export const BARBELL_MAX_KG = 32; // 2.4: больше блинов на ручки не помещается
 export const DUMBBELL_MAX_KG = 25; // 2.3
+// 2.3: на одну сторону ручки — не больше трёх блинов. Три по 5 кг на
+// гантели уже не закрепить: гайка не закручивается (Владислав, 07.12).
+export const SIDE_MAX_PLATES = 3;
 const HANDLES = 2;
 
 // Вес по-русски: 2.5 → «2,5».
@@ -57,14 +60,14 @@ const kindsOf = (plates) => plates.map((p, idx) => ({ g: grams(p.kg), idx })).so
 // Способы набрать side граммов на одну сторону: сколько блинов каждого вида
 // (порядок — как в kinds). Первым идёт способ с наибольшим числом тяжёлых
 // блинов — меньше всего блинов на ручке. stock — сколько блинов каждого вида
-// осталось на обе стороны.
-function sideWays(side, kinds, stock) {
+// осталось на обе стороны; room — сколько блинов ещё поместится на сторону.
+function sideWays(side, kinds, stock, room = SIDE_MAX_PLATES) {
   if (kinds.length === 0) return side === 0 ? [[]] : [];
   const [k, ...lighter] = kinds;
-  const most = Math.min(Math.floor(side / k.g), Math.floor(stock[k.idx] / 2));
+  const most = Math.min(Math.floor(side / k.g), Math.floor(stock[k.idx] / 2), room);
   const out = [];
   for (let n = most; n >= 0; n--) {
-    for (const rest of sideWays(side - n * k.g, lighter, stock)) out.push([n, ...rest]);
+    for (const rest of sideWays(side - n * k.g, lighter, stock, room - n)) out.push([n, ...rest]);
   }
   return out;
 }
@@ -141,6 +144,44 @@ export function growInto(from, to, plates = PLATES) {
     }
   }
   return { ok: false };
+}
+
+// Сколько блинов каждого вида (порядок — как в kinds) надето на одну сторону
+// ручки по раскладке в виде для людей; ручки нет — пусто.
+const countsOf = (handle, kinds) => kinds.map((k) => handle?.perSide.find((p) => grams(p.kg) === k.g)?.count ?? 0);
+
+// Смена блинов между упражнениями (не пересборка, 3.2): от того, что надето
+// сейчас (раскладка в виде для людей), к сборке to — меняя как можно меньше
+// блинов. Ручка остаётся на своём месте: i-я гантель сборки to — это i-я
+// гантель раскладки; лишняя ручка в to собирается с нуля. Гантели одного веса
+// собираются одинаково, даже если так на блин-другой дольше: одна фраза «обе
+// гантели…» понятнее двух разных. { ok: true, layout, changes: [{ index,
+// kind, from, kg, remove, add }] } — новая раскладка и что снять и надеть на
+// одну сторону каждой изменившейся ручки (from — прежний вес, null — ручка
+// новая); или { ok: false, problem }.
+export function changeTo(current, to, plates = PLATES) {
+  const loads = loadsOf(to);
+  if (typeof loads === 'string') return { ok: false, problem: loads };
+  const kinds = kindsOf(plates);
+  const before = loads.map((l, i) => (current[i]?.kind === l.kind ? countsOf(current[i], kinds) : kinds.map(() => 0)));
+  const uneven = (layout) => layout.some((way, i) => layout.some((other, k) => loads[k].kg === loads[i].kg && other.join() !== way.join()));
+  let best = null;
+  for (const layout of layouts(loads, kinds, plates.map((p) => p.count))) {
+    const moves = layout.reduce((s, way, i) => s + way.reduce((t, n, j) => t + Math.abs(n - before[i][j]), 0), 0);
+    const cost = (uneven(layout) ? 1000 : 0) + moves;
+    if (!best || cost < best.cost) best = { layout, cost };
+  }
+  if (!best) return { ok: false, problem: `${describeAssembly(to)} не собирается из блинов набора` };
+  const diff = (sign) => best.layout.map((way, i) => way.map((n, j) => Math.max(0, sign * (n - before[i][j]))));
+  const remove = view(loads, diff(-1), kinds, plates);
+  const add = view(loads, diff(1), kinds, plates);
+  const changes = loads
+    .map((l, i) => ({
+      index: i, kind: l.kind, from: current[i]?.kind === l.kind ? current[i].kg : null, kg: l.kg,
+      remove: remove[i].perSide, add: add[i].perSide,
+    }))
+    .filter((c) => c.remove.length || c.add.length);
+  return { ok: true, layout: view(loads, best.layout, kinds, plates), changes };
 }
 
 // Веса, которые бывают у ручки такого вида, легче limit, по возрастанию.

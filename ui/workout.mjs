@@ -11,7 +11,7 @@ import { restLeft, clock } from '../logic/rest.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
 import { exercisePicture } from './card.mjs';
 import { PICTURES } from '../data/pictures.mjs';
-import { h, go, cap, topbar, deloadNote, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, rangeText, perSideWord } from './dom.mjs';
+import { h, go, cap, topbar, deloadNote, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, changeText, rangeText, perSideWord, setsWord } from './dom.mjs';
 
 const setsOf = (w, ex) => (w ? w.sets.filter((s) => s.exercise === ex) : []);
 
@@ -145,25 +145,33 @@ function exerciseRow(it, w) {
 }
 
 // Блок: что собрать (и разминка в первом, пока первое упражнение не начато),
-// потом упражнения этого блока.
-function blockCard(b, i, w) {
+// потом упражнения этого блока; перед упражнением с другим весом — какие
+// блины сменить (пока оно не начато). Пересборка — только переход между
+// штангой и гантелями; между гантелями — смена блинов (3.2).
+const JOINTS = 'Разминка: 5 минут — суставы и лёгкие движения.';
+function blockCard(b, i, w, prev) {
   const first = b.items[0];
-  const warm = b.warmup && setsOf(w, first.ex).length === 0;
+  const warm = i === 0 && setsOf(w, first.ex).length === 0;
   let kit;
   if (b.problem) kit = h('p', { class: 'banner' }, b.problem);
-  else if (warm) {
+  else if (warm && b.warmup) {
     kit = [
       h('b', {}, `Сначала ${describeAssembly(b.warmup.assembly)}`),
       h('p', { class: 'muted small' }, layoutText(b.warmup.from)),
-      h('p', { class: 'warm' }, `Разминка: 10 лёгких повторов, упражнение «${EXERCISES[first.ex].name}». Потом ${addText(b.warmup.add)} — получится ${describeAssembly(b.assembly)}.`),
+      h('p', { class: 'warm' }, `${JOINTS} Потом 10 лёгких повторов: «${EXERCISES[first.ex].name}». Потом ${addText(b.warmup.add)} — получится ${describeAssembly(b.assembly)}.`),
     ];
   } else {
-    kit = [h('b', {}, cap(describeAssembly(b.assembly))), h('p', { class: 'muted small' }, layoutText(b.warmup?.to ?? b.layout))];
+    kit = [h('b', {}, cap(describeAssembly(b.assembly))), h('p', { class: 'muted small' }, layoutText(b.warmup?.to ?? b.layout)),
+      warm ? h('p', { class: 'warm' }, JOINTS) : null];
   }
+  const kindOf = (blk) => (blk.assembly && 'barbell' in blk.assembly ? 'barbell' : 'dumbbells');
+  const label = i === 0 ? 'Собери' : kindOf(b) !== kindOf(prev) ? 'Пересборка' : 'Смени блины';
   return h('section', { class: 'card kit' },
-    h('span', { class: 'eyebrow' }, i === 0 ? 'Собери' : 'Пересборка'),
+    h('span', { class: 'eyebrow' }, label),
     kit,
-    h('ul', { class: 'exercise-list' }, b.items.map((it) => h('li', {}, exerciseRow(it, w)))));
+    h('ul', { class: 'exercise-list' }, b.items.map((it) => h('li', {},
+      it.change && setsOf(w, it.ex).length === 0 ? h('p', { class: 'swap' }, `Смени блины: ${changeText(it.change)}`) : null,
+      exerciseRow(it, w)))));
 }
 
 // Последний записанный подход идущей тренировки и его отмена.
@@ -207,7 +215,7 @@ export function workoutScreen() {
     h('h1', {}, plan.title),
     deloadNote(plan),
     restStrip(),
-    plan.blocks.map((b, i) => blockCard(b, i, w)),
+    plan.blocks.map((b, i) => blockCard(b, i, w, plan.blocks[i - 1])),
     finishSection(w),
   ];
 }
@@ -256,8 +264,9 @@ export function setScreen(exId) {
     h('h1', {}, EXERCISES[exId].name),
     exercisePicture(exId, { compact: true, href: `#/x/${exId}` }),
     h('p', { class: 'muted' }, complete
-      ? `Все ${it.sets} подхода по программе сделаны`
+      ? (it.sets === 1 ? 'Подход по программе сделан' : `Все ${it.sets} ${setsWord(it.sets)} по программе сделаны`)
       : `Подход ${n + 1} из ${it.sets} · цель ${it.range[0]}–${it.range[1]} повторов${perSideWord(it)}`),
+    it.change && n === 0 ? h('p', { class: 'advice swap' }, `Сначала смени блины: ${changeText(it.change)}`) : null,
     it.pain ? h('p', { class: `advice ${it.pain.kind}` }, it.pain.text) : null,
     h('p', { class: `advice ${it.advice.kind}` }, it.advice.text),
     h('div', { class: 'card steppers' },
@@ -287,7 +296,7 @@ export function summaryScreen(id) {
     topbar(null, '#/'),
     h('h1', {}, 'Тренировка записана'),
     h('div', { class: 'stats' },
-      h('div', { class: 'stat' }, h('b', {}, w.sets.length), h('span', { class: 'muted small' }, 'подходов')),
+      h('div', { class: 'stat' }, h('b', {}, w.sets.length), h('span', { class: 'muted small' }, setsWord(w.sets.length))),
       h('div', { class: 'stat' }, h('b', {}, order.length), h('span', { class: 'muted small' }, 'упражнений')),
       h('div', { class: 'stat' }, h('b', {}, minutes), h('span', { class: 'muted small' }, 'минут'))),
     h('ul', { class: 'card sets-list' }, order.map((ex) => h('li', {},

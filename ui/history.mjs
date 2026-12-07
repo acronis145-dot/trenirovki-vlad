@@ -1,7 +1,7 @@
 // История: все записи, новые сверху, в том же виде, что журнал — дата,
 // отметка, боль до тренировки, подходы по упражнениям, заметка.
 
-import { EXERCISES, ZONES } from '../data/program.mjs';
+import { EXERCISES, SINCE, VERSION, ZONES } from '../data/program.mjs';
 import { h, topbar, fmtDate, fmtSets } from './dom.mjs';
 import { state } from './state.mjs';
 
@@ -10,7 +10,8 @@ function entry(w) {
   const pain = Object.keys(ZONES).filter((z) => z in w.pain).map((z) => `${ZONES[z].toLowerCase()} ${w.pain[z]}`);
   const mark = w.status === 'skipped' ? 'пропуск' : w.finished ? 'сделана' : 'идёт';
   return h('article', { class: 'card' },
-    h('span', { class: 'eyebrow' }, `${fmtDate(w.date)} · ${mark}${w.program === null ? ' · до программы 15' : ''}`),
+    // Записи до начала текущей программы подсказка веса не учитывает (plan.lastTime).
+    h('span', { class: 'eyebrow' }, `${fmtDate(w.date)} · ${mark}${w.date < SINCE ? ` · до программы ${VERSION}` : ''}`),
     pain.length ? h('p', { class: 'muted small' }, `Боль до тренировки: ${pain.join(', ')}`) : null,
     order.length ? h('ul', { class: 'sets-list' }, order.map((ex) => h('li', {},
       h('span', {}, EXERCISES[ex].name), h('span', {}, fmtSets(w.sets.filter((s) => s.exercise === ex)))))) : null,
