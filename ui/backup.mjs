@@ -96,6 +96,24 @@ function restoreBlock() {
     cancel);
 }
 
+// Какая версия приложения работает в телефоне и скачана ли новая — чтобы
+// было видно, обновился ли телефон. version.txt пишет сборка
+// (инструменты/сайт.mjs) и хранит sw.js вместе с остальными файлами; без
+// sw.js (первое открытие, компьютер) строки нет.
+function versionLine() {
+  const line = h('p', { class: 'muted small' });
+  if (!navigator.serviceWorker?.controller) return line;
+  (async () => {
+    const res = await fetch('./version.txt');
+    const version = res.ok ? (await res.text()).trim() : '';
+    const reg = await navigator.serviceWorker.getRegistration();
+    const next = reg?.waiting ? ' Новая версия скачана — закрой приложение полностью и открой снова.'
+      : reg?.installing ? ' Скачивается новая версия…' : '';
+    line.textContent = `${version ? `Версия приложения: ${version}.` : ''}${next}`.trim();
+  })().catch(() => { /* строка подсказки — без неё ничего не ломается */ });
+  return line;
+}
+
 export function backupScreen() {
   const { store } = state;
   const last = lastBackupDate(phone);
@@ -129,6 +147,7 @@ export function backupScreen() {
     h('span', { class: 'eyebrow' }, 'Новый телефон, пропали записи или перенос журнала'),
     h('p', { class: 'muted small' }, 'Выбери файл копии — записи из него добавятся к тем, что в телефоне.'),
     restoreBlock(),
+    versionLine(),
     // Пока решается восстановление, вторая крупная кнопка только мешает.
     restore ? null : h('div', { class: 'action-bar' }, button),
   ];
