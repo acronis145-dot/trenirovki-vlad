@@ -98,7 +98,8 @@ export function changeText(change) {
 // Что добавить после разминки: только ручки, которые растут.
 export function addText(add) {
   const grow = add.filter((l) => l.perSide.length);
-  if (add[0].kind === 'barbell') return `добавь на каждую сторону ${sideText(add[0].perSide)}`;
+  // Штанга или одна гантель — ручка одна, «каждой гантели» не нужно.
+  if (add.length === 1) return `добавь на каждую сторону ${sideText(add[0].perSide)}`;
   if (grow.length === add.length && sameSides(add)) return `добавь на каждую сторону каждой гантели ${sideText(add[0].perSide)}`;
   return grow.map((l) => `на гантель, которая станет ${kgText(l.kg)} кг, добавь на каждую сторону ${sideText(l.perSide)}`).join('; ');
 }

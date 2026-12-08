@@ -19,13 +19,13 @@ export const CREDITS = {
 const pair = (base, ext, credit) => ({ files: [`images/${base}-1.${ext}`, `images/${base}-2.${ext}`], credit });
 
 export const PICTURES = {
-  rdl_slow: pair('rdl', 'svg', 'everkinetic'),
-  bb_row: pair('bb_row', 'svg', 'everkinetic'),
+  rdl_1leg: pair('rdl_1leg', 'svg', 'own'),
+  bb_row_pause: pair('bb_row', 'svg', 'everkinetic'),
   bb_curl: pair('bb_curl', 'png', 'everkinetic'),
   couch_press: pair('couch_press', 'webp', 'own'),
   couch_pause: pair('couch_press', 'webp', 'own'),
   oh_ext: pair('oh_ext', 'png', 'everkinetic'),
-  goblet: pair('goblet', 'svg', 'own'),
+  db_squat: pair('db_squat', 'svg', 'own'),
   lunge: pair('lunge', 'png', 'everkinetic'),
   calf1: pair('calf1', 'svg', 'own'),
   db_bent_row: pair('db_bent_row', 'svg', 'own'),

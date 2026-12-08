@@ -9,8 +9,12 @@
 // 'skipped', rec: { зона: 0…10 } | null, note, entries: [{ ex, sets: [{ w, r
 // }] }] }], deleted: [id] }.
 
-import { SINCE, VERSION } from '../data/program.mjs';
 import { emptyStore, validateStore } from './records.mjs';
+
+// Последняя программа старого приложения — 18, с 30.11 (Р-17); всё раньше —
+// прежние версии, номера старый журнал не хранит (Р-14). Своё число, не
+// текущая версия: новые версии есть только в новом приложении.
+export const OLD_APP = Object.freeze({ version: 18, since: '2026-11-30' });
 
 export function fromOldJournal(old) {
   if (!old || !Array.isArray(old.logs)) throw new Error('Это не журнал старого приложения: нет списка записей');
@@ -19,9 +23,7 @@ export function fromOldJournal(old) {
     id: l.id,
     date: l.date,
     day: l.day,
-    // Записи с начала версии 15 сделаны по ней (Р-8: с 28.11 — в старом
-    // приложении); всё раньше — по прежним версиям.
-    program: l.date >= SINCE ? VERSION : null,
+    program: l.date >= OLD_APP.since ? OLD_APP.version : null,
     status: l.status,
     pain: { ...(l.rec ?? {}) },
     note: l.note ?? '',

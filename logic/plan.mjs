@@ -2,7 +2,7 @@
 // подходе. Неприкосновенная зона: веса — безопасность Владислава
 // (конституция 3.7, 3.10–3.14). Только расчёт: записи не меняет.
 
-import { DAYS, DELOAD_EVERY, EXERCISES, FIRST_WEEK, SINCE } from '../data/program.mjs';
+import { DAYS, DELOAD_EVERY, EXERCISES, FIRST_WEEK, WEIGHTS_SINCE } from '../data/program.mjs';
 import { assemble, canHold, changeTo, describeAssembly, kgText, lightestKg, warmupFor } from './kit.mjs';
 import { daysBetween, weekStart } from './week.mjs';
 
@@ -20,8 +20,8 @@ const PAIN_LIGHTER = 5;
 const PAIN_SKIP = 7;
 const worstPain = (exerciseId, pain = {}) => Math.max(0, ...EXERCISES[exerciseId].zones.map((z) => pain[z] ?? 0));
 
-// Подходы упражнения в последний раз по этой версии программы (4.4: после
-// смены программы веса берутся из новой). except — идущая сегодня
+// Подходы упражнения в последний раз с WEIGHTS_SINCE (4.4: когда программа
+// сменилась целиком, веса берутся из новой). except — идущая сегодня
 // тренировка: она не «прошлый раз». Не «прошлый раз» и тренировки, где
 // подходов или веса меньше нарочно: разгрузочная неделя (3.14) и боль в зоне
 // упражнения от PAIN_LIGHTER (3.13) — иначе несделанный по правилу подход
@@ -30,7 +30,7 @@ const worstPain = (exerciseId, pain = {}) => Math.max(0, ...EXERCISES[exerciseId
 export function lastTime(store, ex, except = null) {
   let found = null;
   for (const w of store.workouts) {
-    if (w.id === except || w.status !== 'done' || w.date < SINCE || isDeload(w.date)) continue;
+    if (w.id === except || w.status !== 'done' || w.date < WEIGHTS_SINCE || isDeload(w.date)) continue;
     if (worstPain(ex, w.pain) >= PAIN_LIGHTER) continue;
     const sets = workSets(w, ex);
     if (sets.length && (!found || w.date >= found.date)) found = { date: w.date, sets };
