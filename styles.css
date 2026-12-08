@@ -163,7 +163,7 @@ a { color: var(--accent); }
 
 /* Советы: вес, повторы, боль */
 .advice { display: inline-block; justify-self: start; border-radius: 12px; padding: 6px 12px; font-size: 15px; background: var(--surface-2); }
-.advice.up { color: var(--up); }
+.advice.up, .advice.step { color: var(--up); }
 .advice.back, .advice.ceiling, .advice.lighter { background: var(--warn-bg); color: var(--warn-text); }
 .advice.skip { background: var(--error-bg); color: var(--error-text); font-weight: 600; }
 

@@ -3,7 +3,7 @@
 // подхода, окончание с заметкой, итог.
 
 import { DAYS, EXERCISES, MUSCLES, ZONES, VERSION } from '../data/program.mjs';
-import { planDay } from '../logic/plan.mjs';
+import { planDay, stopRule } from '../logic/plan.mjs';
 import { startWorkout, recordSet, undoLastSet, finishWorkout, activeWorkout } from '../logic/records.mjs';
 import { canHold, describeAssembly, lightestKg } from '../logic/kit.mjs';
 import { dayOf, todayLocal } from '../logic/week.mjs';
@@ -11,7 +11,7 @@ import { restLeft, clock } from '../logic/rest.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
 import { exercisePicture } from './card.mjs';
 import { PICTURES } from '../data/pictures.mjs';
-import { h, go, cap, topbar, deloadNote, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, changeText, rangeText, perSideWord, setsWord } from './dom.mjs';
+import { h, go, cap, topbar, deloadNote, doseText, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, changeText, rangeText, perSideWord, setsWord } from './dom.mjs';
 
 const setsOf = (w, ex) => (w ? w.sets.filter((s) => s.exercise === ex) : []);
 
@@ -140,14 +140,15 @@ function exerciseRow(it, w) {
   return h('a', { class: `exercise${complete ? ' complete' : done ? ' started' : ''}`, href: `#/w/${it.ex}` },
     pic ? h('img', { class: 'thumb', src: pic.files[1], alt: '', loading: 'lazy', decoding: 'async' }) : null,
     h('span', { class: 'name' }, EXERCISES[it.ex].name),
-    h('span', { class: 'dose' }, h('b', {}, fmtKg(today.at(-1)?.kg ?? it.kg)), h('span', {}, rangeText(it))),
+    h('span', { class: 'dose' }, h('b', {}, done ? fmtKg(today.at(-1).kg) : doseText(it)), h('span', {}, rangeText(it))),
     h('span', { class: 'status' }, note));
 }
 
 // Блок: что собрать (и разминка в первом, пока первое упражнение не начато),
 // потом упражнения этого блока; перед упражнением с другим весом — какие
-// блины сменить (пока оно не начато). Пересборка — только переход между
-// штангой и гантелями; между гантелями — смена блинов (3.2).
+// блины сменить (пока оно не начато), а если новый вес только на первых
+// подходах — какие сменить после них (3.10). Пересборка — только переход
+// между штангой и гантелями; между гантелями — смена блинов (3.2).
 const JOINTS = 'Разминка: 5 минут — суставы и лёгкие движения.';
 function blockCard(b, i, w, prev) {
   const first = b.items[0];
@@ -169,9 +170,11 @@ function blockCard(b, i, w, prev) {
   return h('section', { class: 'card kit' },
     h('span', { class: 'eyebrow' }, label),
     kit,
-    h('ul', { class: 'exercise-list' }, b.items.map((it) => h('li', {},
-      it.change && setsOf(w, it.ex).length === 0 ? h('p', { class: 'swap' }, `Смени блины: ${changeText(it.change)}`) : null,
-      exerciseRow(it, w)))));
+    h('ul', { class: 'exercise-list' }, b.items.map((it) => {
+      const n = setsOf(w, it.ex).length;
+      const swap = n === 0 ? it.change : n === it.split?.after ? it.split.change : null;
+      return h('li', {}, swap ? h('p', { class: 'swap' }, `Смени блины: ${changeText(swap)}`) : null, exerciseRow(it, w));
+    })));
 }
 
 // Последний записанный подход идущей тренировки и его отмена.
@@ -234,9 +237,13 @@ export function setScreen(exId) {
   const done = setsOf(w, exId);
   const n = done.length;
   const key = `${w.id}:${exId}:${n}`;
-  // Как прошлый подход сегодня; в первом — вес и повторы из подсказки.
-  if (draft?.key !== key) draft = { key, kg: done.at(-1)?.kg ?? it.kg, reps: done.at(-1)?.reps ?? it.reps[0] };
+  // Как прошлый подход сегодня; в первом и там, где по плану меняется вес
+  // (новый вес — только на первых подходах, 3.10), — вес и повторы из плана.
+  const prev = done.at(-1);
+  const fresh = !prev || (n < it.sets && it.kgs[n] !== it.kgs[n - 1]);
+  if (draft?.key !== key) draft = fresh ? { key, kg: it.kgs[n], reps: it.reps[n] } : { key, kg: prev.kg, reps: prev.reps };
   const complete = n >= it.sets;
+  const splitNow = it.split && n === it.split.after;
   const warning = h('p', { class: 'banner', hidden: draft.kg === null || canHold(it.uses, draft.kg) }, 'Такой вес из набора не собрать');
 
   const doneButton = h('button', {
@@ -267,13 +274,19 @@ export function setScreen(exId) {
       ? (it.sets === 1 ? 'Подход по программе сделан' : `Все ${it.sets} ${setsWord(it.sets)} по программе сделаны`)
       : `Подход ${n + 1} из ${it.sets} · цель ${it.range[0]}–${it.range[1]} повторов${perSideWord(it)}`),
     it.change && n === 0 ? h('p', { class: 'advice swap' }, `Сначала смени блины: ${changeText(it.change)}`) : null,
+    // Где по плану меняется вес, совет заменён тем, что сделать сейчас: так
+    // вес и повторы остаются на экране без прокрутки.
+    splitNow ? h('p', { class: 'advice swap' }, it.split.change
+      ? `Теперь смени блины: ${changeText(it.split.change)}`
+      : `Дальше — гантель ${fmtKg(it.split.kg)}: она уже собрана`) : null,
     it.pain ? h('p', { class: `advice ${it.pain.kind}` }, it.pain.text) : null,
-    h('p', { class: `advice ${it.advice.kind}` }, it.advice.text),
+    splitNow ? null : h('p', { class: `advice ${it.advice.kind}` }, it.advice.text),
     h('div', { class: 'card steppers' },
       stepper('Вес', it.uses === 'barbell' ? 'кг — вся штанга' : 'кг — одна гантель', draft.kg,
         { step: 5, min: lightestKg(it.uses), decimal: true, onchange: update('kg') }),
       stepper('Повторы', `повторов${perSideWord(it)}`, draft.reps, { step: 1, min: 1, decimal: false, onchange: update('reps') }),
       warning),
+    complete ? null : h('p', { class: 'small' }, stopRule(exId, n === it.sets - 1)),
     h('p', { class: 'muted small' }, it.last ? `Прошлый раз, ${fmtDate(it.last.date).toLowerCase()}: ${fmtSets(it.last.sets)}` : 'В этой программе ещё не делал'),
     n ? h('p', { class: 'small' }, `Сегодня: ${fmtSets(done)}`) : null,
     restStrip(),

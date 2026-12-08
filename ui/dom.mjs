@@ -29,6 +29,9 @@ export const fmtDate = (date) => cap(LONG.format(local(date)));
 export const dayNum = (date) => Number(date.slice(8));
 
 export const fmtKg = (kg) => (kg === null ? '—' : `${kgText(kg)} кг`);
+// Вес по подходам плана: «15 кг» или «20 → 15 кг» — новый вес сначала на
+// первых подходах, потом прежний (3.10).
+export const doseText = (item) => `${[...new Set(item.kgs)].map(kgText).join(' → ')} кг`;
 // «15 кг × 6, 10 × 12, 10 × 12» — как в журнале; пустое — прочерком.
 export const fmtSets = (sets) => sets
   .map((s, i) => `${s.kg === null ? '—' : kgText(s.kg)}${i === 0 && s.kg !== null ? ' кг' : ''} × ${s.reps ?? '—'}`)
@@ -38,7 +41,7 @@ export const fmtSets = (sets) => sets
 export const perSideWord = (item) => (!item.perSide ? '' : EXERCISES[item.ex].zones.includes('legs') ? ' на ногу' : ' на сторону');
 // Разгрузочная неделя (3.14): видно на главном и на экране тренировки.
 export const deloadNote = (plan) => (plan?.deload
-  ? h('p', { class: 'advice hold' }, 'Разгрузочная неделя: в каждом упражнении на подход меньше, вес тот же')
+  ? h('p', { class: 'advice hold' }, 'Разгрузочная неделя: в каждом упражнении на подход меньше, новый вес не пробуется')
   : null);
 export const rangeText = (item) => `${item.sets} × ${item.range[0]}–${item.range[1]}${perSideWord(item)}`;
 // «1 подход», «2 подхода», «5 подходов».

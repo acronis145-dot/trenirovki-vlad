@@ -1,6 +1,6 @@
 // План дня: что собрать, какой вес и сколько повторов предложить в каждом
-// упражнении. Неприкосновенная зона: веса — безопасность Владислава
-// (конституция 3.10–3.13). Только расчёт: записи не меняет.
+// подходе. Неприкосновенная зона: веса — безопасность Владислава
+// (конституция 3.7, 3.10–3.14). Только расчёт: записи не меняет.
 
 import { DAYS, DELOAD_EVERY, EXERCISES, FIRST_WEEK, SINCE } from '../data/program.mjs';
 import { assemble, canHold, changeTo, describeAssembly, kgText, lightestKg, warmupFor } from './kit.mjs';
@@ -14,50 +14,113 @@ export function isDeload(date) {
   return n >= 0 && (n + 1) % DELOAD_EVERY === 0;
 }
 
+// Боль перед тренировкой (3.13): от PAIN_LIGHTER — вес меньше или на подход
+// меньше, от PAIN_SKIP — упражнение сегодня пропускается.
+const PAIN_LIGHTER = 5;
+const PAIN_SKIP = 7;
+const worstPain = (exerciseId, pain = {}) => Math.max(0, ...EXERCISES[exerciseId].zones.map((z) => pain[z] ?? 0));
+
 // Подходы упражнения в последний раз по этой версии программы (4.4: после
 // смены программы веса берутся из новой). except — идущая сегодня
-// тренировка: она не «прошлый раз». Разгрузочная неделя тоже не «прошлый
-// раз»: подходов в ней меньше нарочно, вес после неё считается от недели до
-// неё. Не делалось — null.
+// тренировка: она не «прошлый раз». Не «прошлый раз» и тренировки, где
+// подходов или веса меньше нарочно: разгрузочная неделя (3.14) и боль в зоне
+// упражнения от PAIN_LIGHTER (3.13) — иначе несделанный по правилу подход
+// посчитался бы неудачным (3.10). Вес тогда считается от тренировки до них.
+// Не делалось — null.
 export function lastTime(store, ex, except = null) {
   let found = null;
   for (const w of store.workouts) {
     if (w.id === except || w.status !== 'done' || w.date < SINCE || isDeload(w.date)) continue;
+    if (worstPain(ex, w.pain) >= PAIN_LIGHTER) continue;
     const sets = workSets(w, ex);
     if (sets.length && (!found || w.date >= found.date)) found = { date: w.date, sets };
   }
   return found;
 }
 
-const fill = (n, v) => Array.from({ length: n }, () => v);
+// Подходы в виде, который не надо склонять: «первый подход», «подходы 1–2».
+const firstSets = (k) => (k === 1 ? 'первый подход' : `подходы 1–${k}`);
 
-// Двойная прогрессия (3.10). → { kg, reps: [повторы на каждый подход],
-// advice: { kind, text } }. kind: start — первый раз; up — +5 кг; back — на
-// шаг назад; reps — добавлять повторы; hold — вес у этого упражнения не
-// растёт (махи и разведения — только 5 кг); ceiling — тяжелее не собрать
-// (3.11).
+// Ноги без наклона — присед, выпады, подъёмы на носок: своё тело тяжелее
+// гантели, и +5 кг — небольшая прибавка, поэтому вес растёт сразу во всех
+// подходах (3.10). В наклоне — по подходу: бережём поясницу.
+const WHOLE_STEP = new Set(['quadGlute', 'calves']);
+
+// Цель повторов каждого подхода по весам kgs. Вес был в прошлый раз — на
+// повтор больше, чем тогда в подходе с тем же номером среди подходов этим
+// весом (или в последнем из них), не выше верхней границы. Вес тяжелее всех
+// прошлых — нижняя граница. Легче всех прошлых — верхняя: вес вырос, потому
+// что на нём уже была верхняя граница.
+function repsFor(kgs, last, [lo, hi]) {
+  const heaviest = Math.max(...last.sets.map((s) => s.kg));
+  return kgs.map((kg, p) => {
+    const same = last.sets.filter((s) => s.kg === kg);
+    if (same.length) return Math.min(hi, (same[p - kgs.indexOf(kg)] ?? same.at(-1)).reps + 1);
+    return kg > heaviest ? lo : hi;
+  });
+}
+
+// Двойная прогрессия, новый вес — по подходу (3.10, Р-23). → { kgs: [вес
+// каждого подхода], reps: [цель повторов каждого подхода], advice: { kind,
+// text } }. Подходы тяжёлым весом — первыми, остальные на 5 кг легче.
+// Подход «удался» — нижняя граница или больше; несделанный подход — как
+// неудавшийся (5.12: второй подход сгибаний не поднялся). Тяжёлым весом
+// делается столько подходов, сколько им удалось в прошлый раз, но не меньше
+// одного; удались все — на один больше. kind: start — первый раз; reps —
+// добавлять повторы; step — новый вес на части подходов; up — вес вырос во
+// всех подходах; back — часть подходов на 5 кг легче; hold — вес у этого
+// упражнения не растёт (махи и разведения — только 5 кг); ceiling — тяжелее
+// не собрать (3.11).
 export function progression(item, last) {
   const [lo, hi] = item.reps;
+  const n = item.sets;
+  const fill = (k, a, b) => Array.from({ length: n }, (_, i) => (i < k ? a : b));
   if (!last) {
-    return { kg: item.kg, reps: fill(item.sets, lo), advice: { kind: 'start', text: `Первый раз по программе — ${kgText(item.kg)} кг` } };
+    return { kgs: fill(n, item.kg), reps: fill(n, lo), advice: { kind: 'start', text: `Первый раз по программе — ${kgText(item.kg)} кг` } };
   }
-  const kg0 = last.sets[0].kg;
-  const atKg = last.sets.filter((s) => s.kg === kg0);
-  if (atKg.length >= item.sets && atKg.every((s) => s.reps >= hi)) {
-    if (EXERCISES[item.ex].noWeightUp) {
-      return { kg: kg0, reps: fill(item.sets, hi), advice: { kind: 'hold', text: `Вес не растёт: держи по ${hi}, двигайся медленнее и чище` } };
-    }
-    const up = kg0 + 5;
-    if (canHold(item.uses, up)) {
-      return { kg: up, reps: fill(item.sets, lo), advice: { kind: 'up', text: `+5 кг: в прошлый раз все подходы по ${hi}. С новым весом — снова от ${lo}` } };
-    }
-    return { kg: kg0, reps: fill(item.sets, hi), advice: { kind: 'ceiling', text: `${kgText(kg0)} кг на верхней границе, а тяжелее не собрать — пора менять упражнение` } };
+  const plan = (kgs, kind, text) => ({ kgs, reps: repsFor(kgs, last, item.reps), advice: { kind, text } });
+  const reps = (kg) => plan(fill(n, kg), 'reps', `Добавляй по повтору: цель — ${hi} во всех подходах`);
+  const top = Math.max(...last.sets.map((s) => s.kg));
+  const heavy = last.sets.filter((s) => s.kg === top);
+  const single = heavy.length === last.sets.length;
+  const ok = heavy.filter((s) => s.reps >= lo).length;
+
+  if (single && ok >= n) {
+    if (!heavy.every((s) => s.reps >= hi)) return reps(top);
+    if (EXERCISES[item.ex].noWeightUp) return plan(fill(n, top), 'hold', `Вес не растёт: держи по ${hi}, двигайся медленнее и чище`);
+    const up = top + 5;
+    if (!canHold(item.uses, up)) return plan(fill(n, top), 'ceiling', `${kgText(top)} кг на верхней границе, а тяжелее не собрать — пора менять упражнение`);
+    if (WHOLE_STEP.has(EXERCISES[item.ex].main)) return plan(fill(n, up), 'up', `+5 кг во всех подходах: в прошлый раз все по ${hi}. С новым весом — снова от ${lo}`);
+    return plan(fill(1, up, top), 'step', `Новый вес — на первый подход: ${kgText(up)} кг, дальше ${kgText(top)} кг`);
   }
-  if (atKg.some((s) => s.reps < lo) && kg0 - 5 >= lightestKg(item.uses)) {
-    return { kg: kg0 - 5, reps: fill(item.sets, lo), advice: { kind: 'back', text: `Вес на шаг назад: в прошлый раз не вышло ${lo} повторов` } };
+  const light = top - 5;
+  if (light < lightestKg(item.uses) || !canHold(item.uses, light)) return reps(top);
+  const split = (k) => `${kgText(top)} кг — ${firstSets(k)}, дальше ${kgText(light)} кг`;
+  if (!single && ok === heavy.length) {
+    const k = heavy.length + 1;
+    if (k >= n) return plan(fill(n, top), 'up', `Новый вес освоен: все подходы — ${kgText(top)} кг`);
+    return plan(fill(k, top, light), 'step', `Новый вес: ${split(k)}`);
   }
-  const reps = fill(item.sets, 0).map((_, i) => Math.min(hi, (atKg[i] ?? atKg.at(-1)).reps + 1));
-  return { kg: kg0, reps, advice: { kind: 'reps', text: `Добавляй по повтору: цель — ${hi} во всех подходах` } };
+  const k = Math.max(1, ok);
+  if (k >= n) return reps(top);
+  // Тяжёлых подходов меньше, чем в прошлый раз, — шаг назад; неудачная
+  // первая проба нового веса — проба ещё раз.
+  if (single || k < heavy.length) return plan(fill(k, top, light), 'back', `В прошлый раз не все подходы дошли до ${lo} повторов: ${split(k)}`);
+  return plan(fill(k, top, light), 'step', `Новый вес пока: ${split(k)}`);
+}
+
+// Разгрузочная неделя (3.14): на подход меньше, новый вес не пробуется — все
+// подходы самым лёгким весом обычного плана, не тяжелее прошлого раза.
+function deloadPlan(item, p, last) {
+  const sets = Math.max(1, item.sets - 1);
+  const kg = Math.min(...p.kgs, last ? Math.max(...last.sets.map((s) => s.kg)) : Infinity);
+  const kgs = Array.from({ length: sets }, () => kg);
+  const same = p.kgs.every((x) => x === kg);
+  return {
+    kgs,
+    reps: last ? repsFor(kgs, last, item.reps) : p.reps.slice(0, sets),
+    advice: same ? p.advice : { kind: 'hold', text: `Разгрузка: все подходы — ${kgText(kg)} кг` },
+  };
 }
 
 // Вес на 30% меньше, вниз до того, что собирается (3.13); не легче — null.
@@ -71,9 +134,9 @@ export function lighter(uses, kg) {
 // Совет по боли перед тренировкой (3.13): худшая из зон упражнения.
 // 5–6 — вес меньше на 30% или на подход меньше; 7+ — пропустить. Иначе null.
 export function painAdvice(exerciseId, uses, kg, pain = {}) {
-  const worst = Math.max(0, ...EXERCISES[exerciseId].zones.map((z) => pain[z] ?? 0));
-  if (worst >= 7) return { kind: 'skip', worst, text: `Боль ${worst}: сегодня пропусти` };
-  if (worst < 5) return null;
+  const worst = worstPain(exerciseId, pain);
+  if (worst >= PAIN_SKIP) return { kind: 'skip', worst, text: `Боль ${worst}: сегодня пропусти` };
+  if (worst < PAIN_LIGHTER) return null;
   const kg2 = lighter(uses, kg);
   return { kind: 'lighter', worst, kg: kg2, text: kg2 ? `Боль ${worst}: вес до ${kgText(kg2)} кг или на подход меньше` : `Боль ${worst}: на подход меньше` };
 }
@@ -116,19 +179,19 @@ function blockStart(items) {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const moves = (changes) => changes.reduce((n, c) => n + [...c.remove, ...c.add].reduce((t, p) => t + p.count, 0), 0);
 
-// Что собрать для упражнения, если сейчас собрано state (раскладка layout):
-// штанга или пара — нужного веса; одна гантель — из уже собранных, а если
-// такой нет — меняется гантель, которая не нужна следующим упражнениям блока
-// (later), из равных — та, где меньше менять; вторая ручка свободна — можно
-// собрать её.
-function nextAssembly(state, layout, item, later) {
-  if (item.uses === 'barbell') return { barbell: item.kg };
-  if (item.uses === 'pair') return { dumbbells: [item.kg, item.kg] };
+// Что собрать для упражнения с весом kg, если сейчас собрано state
+// (раскладка layout): штанга или пара — нужного веса; одна гантель — из уже
+// собранных, а если такой нет — меняется гантель, которая не нужна следующим
+// упражнениям блока (later), из равных — та, где меньше менять; вторая ручка
+// свободна — можно собрать её.
+function nextAssembly(state, layout, item, kg, later) {
+  if (item.uses === 'barbell') return { barbell: kg };
+  if (item.uses === 'pair') return { dumbbells: [kg, kg] };
   const d = state.dumbbells ?? [];
-  if (d.includes(item.kg)) return state;
-  const neededLater = (kg) => later.some((it) => it.uses !== 'barbell' && it.kg === kg);
-  const options = d.map((kg, i) => ({ dumbbells: d.map((x, k) => (k === i ? item.kg : x)), lost: kg }));
-  if (d.length < 2) options.push({ dumbbells: [...d, item.kg], lost: null });
+  if (d.includes(kg)) return state;
+  const neededLater = (w) => later.some((it) => it.uses !== 'barbell' && it.kgs.includes(w));
+  const options = d.map((w, i) => ({ dumbbells: d.map((x, k) => (k === i ? kg : x)), lost: w }));
+  if (d.length < 2) options.push({ dumbbells: [...d, kg], lost: null });
   const score = (o) => {
     const r = changeTo(layout, { dumbbells: o.dumbbells });
     return r.ok ? (o.lost !== null && neededLater(o.lost) ? 1000 : 0) + moves(r.changes) : Infinity;
@@ -139,29 +202,39 @@ function nextAssembly(state, layout, item, later) {
 
 // Сборка блока по порядку упражнений (3.2): начало (blockStart), а перед
 // упражнением, которому нужен другой вес, — смена блинов (change: что снять и
-// надеть). warmup — разминка первого блока дня (3.9): после неё на ручках
+// надеть). Если в упражнении новый вес только на первых подходах (3.10), то
+// после них — split: { after — сколько подходов тяжёлым весом, kg — вес
+// остальных, change — что снять и надеть или null, если такая гантель уже
+// собрана }. warmup — разминка первого блока дня (3.9): после неё на ручках
 // раскладка warmup.to, от неё и считается смена. Не собрать — problem.
 function blockPlan(items, first) {
   const start = blockStart(items);
-  if (start.problem) return { problem: start.problem, warmup: null, items: items.map((it) => ({ ...it, change: null })) };
+  if (start.problem) return { problem: start.problem, warmup: null, items: items.map((it) => ({ ...it, change: null, split: null })) };
   const warmup = first ? warmupFor(start.assembly, items[0].uses, items[0].kg) : null;
   let state = start.assembly;
   let layout = warmup?.to ?? start.layout;
-  const out = [];
-  for (const [i, it] of items.entries()) {
-    const next = nextAssembly(state, layout, it, items.slice(i + 1));
-    if (same(next, state)) {
-      out.push({ ...it, change: null });
-      continue;
-    }
+  // Перейти к весу kg: { change } (null — менять нечего) или { problem }.
+  const move = (it, kg, later) => {
+    const next = nextAssembly(state, layout, it, kg, later);
+    if (same(next, state)) return { change: null };
     const r = changeTo(layout, next);
-    if (!r.ok) {
-      const rest = items.slice(i).map((x) => ({ ...x, change: null }));
-      return { ...start, warmup, problem: `${EXERCISES[it.ex].name}: ${r.problem}`, items: [...out, ...rest] };
-    }
-    out.push({ ...it, change: { assembly: next, changes: r.changes } });
+    if (!r.ok) return { problem: `${EXERCISES[it.ex].name}: ${r.problem}` };
     state = next;
     layout = r.layout;
+    return { change: { assembly: next, changes: r.changes } };
+  };
+  const out = [];
+  for (const [i, it] of items.entries()) {
+    const later = items.slice(i + 1);
+    const enter = move(it, it.kg, later);
+    const after = it.kgs.findIndex((kg) => kg !== it.kg);
+    const rest = after > 0 && !enter.problem ? move(it, it.kgs[after], later) : { change: null };
+    const problem = enter.problem ?? rest.problem;
+    if (problem) {
+      const left = items.slice(i).map((x) => ({ ...x, change: null, split: null }));
+      return { ...start, warmup, problem, items: [...out, ...left] };
+    }
+    out.push({ ...it, change: enter.change, split: after > 0 ? { after, kg: it.kgs[after], change: rest.change } : null });
   }
   return { ...start, warmup, items: out };
 }
@@ -169,16 +242,30 @@ function blockPlan(items, first) {
 // План дня. date — день тренировки (для разгрузочной недели); pain — оценка
 // боли перед тренировкой; except — идущая тренировка. → { title, deload,
 // blocks: [{ assembly, layout, problem, warmup, items: [{ ...строка
-// программы, kg, reps, advice, pain, last, change }] }] }.
+// программы, sets, kgs — вес каждого подхода, kg — первого, reps, range,
+// advice, pain, last, change, split }] }] }.
 export function planDay(store, day, { date = null, pain = {}, except = null } = {}) {
   const d = DAYS[day];
   if (!d || d.rest) return null;
   const deload = date !== null && isDeload(date);
   const blocks = d.blocks.map((b, bi) => blockPlan(b.items.map((it) => {
     const last = lastTime(store, it.ex, except);
-    const p = progression(it, last);
-    const sets = deload ? Math.max(1, it.sets - 1) : it.sets;
-    return { ...it, sets, kg: p.kg, reps: p.reps.slice(0, sets), range: it.reps, advice: p.advice, last, pain: painAdvice(it.ex, it.uses, p.kg, pain) };
+    const regular = progression(it, last);
+    const p = deload ? deloadPlan(it, regular, last) : regular;
+    return {
+      ...it, sets: p.kgs.length, kgs: p.kgs, kg: p.kgs[0], reps: p.reps, range: it.reps,
+      advice: p.advice, last, pain: painAdvice(it.ex, it.uses, p.kgs[0], pain),
+    };
   }), bi === 0));
   return { title: d.title, name: d.name, deload, blocks };
+}
+
+// Когда заканчивать подход (3.7, 3.12): 2–3 повтора в запасе — на повторе,
+// который пошёл заметно медленнее; в наклоне — и как только спина начинает
+// круглиться. До отказа — только последний подход там, где это разрешено
+// (failureOk: махи и разведения).
+export function stopRule(exerciseId, lastSet) {
+  const e = EXERCISES[exerciseId];
+  if (e.failureOk && lastSet) return 'Последний подход можно до отказа — без рывков и раскачки';
+  return `Закончи подход на повторе, который пошёл заметно медленнее${e.hinge ? ', или как только спина начинает круглиться' : ''}: 2–3 в запасе`;
 }
