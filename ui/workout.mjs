@@ -272,7 +272,7 @@ export function setScreen(exId) {
     exercisePicture(exId, { compact: true, href: `#/x/${exId}` }),
     h('p', { class: 'muted' }, complete
       ? (it.sets === 1 ? 'Подход по программе сделан' : `Все ${it.sets} ${setsWord(it.sets)} по программе сделаны`)
-      : `Подход ${n + 1} из ${it.sets} · цель ${it.range[0]}–${it.range[1]} повторов${perSideWord(it)}`),
+      : `Подход ${n + 1} из ${it.sets} · цель ${it.ranges[n][0]}–${it.ranges[n][1]} повторов${perSideWord(it)}`),
     it.change && n === 0 ? h('p', { class: 'advice swap' }, `Сначала смени блины: ${changeText(it.change)}`) : null,
     // Где по плану меняется вес, совет заменён тем, что сделать сейчас: так
     // вес и повторы остаются на экране без прокрутки.

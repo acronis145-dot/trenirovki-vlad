@@ -21,11 +21,17 @@ export const go = (hash) => { location.hash = hash; };
 export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const LONG = new Intl.DateTimeFormat('ru', { weekday: 'long', day: 'numeric', month: 'long' });
+const LONG_YEAR = new Intl.DateTimeFormat('ru', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const local = (date) => {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d);
 };
-export const fmtDate = (date) => cap(LONG.format(local(date)));
+// Год виден только у дат прошлых и будущих лет: иначе декабрь двух лет в
+// истории не различить.
+export const fmtDate = (date, thisYear = new Date().getFullYear()) => {
+  const d = local(date);
+  return cap((d.getFullYear() === thisYear ? LONG : LONG_YEAR).format(d));
+};
 export const dayNum = (date) => Number(date.slice(8));
 
 export const fmtKg = (kg) => (kg === null ? '—' : `${kgText(kg)} кг`);
