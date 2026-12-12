@@ -1,5 +1,5 @@
 // Собрано инструменты/сайт.mjs — вручную не править.
-const CACHE = 'dnevnik-dce67bf38d51';
+const CACHE = 'dnevnik-6c732ae8636f';
 const FILES = [
   "./",
   "version.txt",
@@ -30,8 +30,8 @@ const FILES = [
   "images/lunge-2.png",
   "images/oh_ext-1.png",
   "images/oh_ext-2.png",
-  "images/rdl_1leg-1.svg",
-  "images/rdl_1leg-2.svg",
+  "images/rdl-1.svg",
+  "images/rdl-2.svg",
   "images/rear_fly-1.svg",
   "images/rear_fly-2.svg",
   "images/woodchop-1.webp",
@@ -62,7 +62,7 @@ const FILES = [
 // Метка версии в адресе и cache: 'reload' — каждый файл прямо с сайта, а не
 // из кэша браузера или GitHub, где он мог остаться от прошлой версии.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(`${f}?v=dce67bf38d51`, { cache: 'reload' })))));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(`${f}?v=6c732ae8636f`, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (e) => {
