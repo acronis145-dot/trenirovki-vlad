@@ -289,9 +289,10 @@ export function setScreen(exId) {
     complete ? null : h('p', { class: 'small' }, stopRule(exId, n === it.sets - 1)),
     h('p', { class: 'muted small' }, it.last ? `Прошлый раз, ${fmtDate(it.last.date).toLowerCase()}: ${fmtSets(it.last.sets)}` : 'В этой программе ещё не делал'),
     n ? h('p', { class: 'small' }, `Сегодня: ${fmtSets(done)}`) : null,
-    restStrip(),
     h('a', { class: 'link-button', href: `#/x/${exId}` }, 'Как делать'),
+    // Таймер — в нижней панели: в середине экрана он уходил под неё, за край.
     h('div', { class: 'action-bar' },
+      restStrip(),
       undoLine(w),
       complete ? h('a', { class: 'primary', href: '#/w' }, 'К списку упражнений') : null,
       doneButton),
