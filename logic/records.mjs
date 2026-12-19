@@ -131,6 +131,15 @@ export const undoLastSet = (store, id) => updateOpen(store, id, (w) => {
 
 export const finishWorkout = (store, id, note = '') => updateOpen(store, id, (w) => ({ ...w, note, finished: true }));
 
+// Тренировка прошлого дня, которую забыли закончить, закрывается сама:
+// продолжить можно только сегодняшнюю, а её подходы уже записаны. Подходы и
+// заметка не меняются. Закрывать нечего — то же самое хранилище.
+export function closePast(store, today) {
+  const open = (w) => !w.finished && w.date < today;
+  if (!store.workouts.some(open)) return store;
+  return { ...store, workouts: store.workouts.map((w) => (open(w) ? { ...w, finished: true } : w)) };
+}
+
 // Идущая тренировка этого дня: последняя не законченная. Нет — null.
 export const activeWorkout = (store, date) => store.workouts.findLast((w) => !w.finished && w.date === date) ?? null;
 

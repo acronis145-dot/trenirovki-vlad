@@ -3,7 +3,9 @@
 // итог), card.mjs (как делать), history.mjs (история), backup.mjs (копия
 // записей), cloud.mjs (копия в Google-таблицу). Записи — state.mjs.
 
-import { keeper, state, setRerender } from './state.mjs';
+import { keeper, state, setRerender, commit } from './state.mjs';
+import { closePast } from '../logic/records.mjs';
+import { todayLocal } from '../logic/week.mjs';
 import { h, topbar } from './dom.mjs';
 import { startScreen } from './start.mjs';
 import { painScreen, workoutScreen, setScreen, summaryScreen, keepAwake } from './workout.mjs';
@@ -32,6 +34,12 @@ const saveErrorBanner = () => (state.saveError ? h('p', { class: 'banner error',
 // scroll — к началу экрана при переходе; при нажатиях внутри экрана (±,
 // отмена) страница остаётся на месте.
 function render(scroll = true) {
+  // Новый день: вчерашняя тренировка без «Закончить» закрывается — иначе день
+  // навсегда «идёт», а продолжить его нельзя.
+  if (keeper.ok) {
+    const closed = closePast(state.store, todayLocal());
+    if (closed !== state.store) commit(closed);
+  }
   const [, screen, arg] = (location.hash || '#/').split('/');
   const views = {
     '': () => startScreen(null),

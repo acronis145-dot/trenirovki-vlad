@@ -24,9 +24,12 @@ export const settled = (store, today) => ({
   workouts: store.workouts.filter((w) => w.finished || w.date < today),
 });
 
+// finished — чтобы ушла и отметка «закончена» у тренировки прошлого дня,
+// закрытой без новых подходов.
 export const counts = (store) => ({
   workouts: store.workouts.length,
   sets: store.workouts.reduce((n, w) => n + w.sets.length, 0),
+  finished: store.workouts.filter((w) => w.finished).length,
 });
 
 const pick = (obj, field) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, field ? v[field] : v]));
@@ -59,7 +62,7 @@ export function writeCloud(backend, value) {
 export function needsSend(cloud, store, today) {
   if (!cloud) return false;
   const now = counts(settled(store, today));
-  return cloud.sent?.workouts !== now.workouts || cloud.sent?.sets !== now.sets;
+  return cloud.sent?.workouts !== now.workouts || cloud.sent?.sets !== now.sets || cloud.sent?.finished !== now.finished;
 }
 
 // Отправить записи в таблицу. → ответ таблицы { ok, workouts, sets, added }
