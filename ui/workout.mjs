@@ -11,7 +11,7 @@ import { restLeft, clock } from '../logic/rest.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
 import { exercisePicture } from './card.mjs';
 import { PICTURES } from '../data/pictures.mjs';
-import { h, go, cap, topbar, deloadNote, doseText, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, changeText, rangeText, perSideWord, setsWord } from './dom.mjs';
+import { h, go, cap, topbar, deloadNote, gearText, kgsText, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, changeText, rangeText, underfootText, perSideWord, setsWord } from './dom.mjs';
 
 const setsOf = (w, ex) => (w ? w.sets.filter((s) => s.exercise === ex) : []);
 
@@ -140,7 +140,7 @@ function exerciseRow(it, w) {
   return h('a', { class: `exercise${complete ? ' complete' : done ? ' started' : ''}`, href: `#/w/${it.ex}` },
     pic ? h('img', { class: 'thumb', src: pic.files[1], alt: '', loading: 'lazy', decoding: 'async' }) : null,
     h('span', { class: 'name' }, EXERCISES[it.ex].name),
-    h('span', { class: 'dose' }, h('b', {}, done ? fmtKg(today.at(-1).kg) : doseText(it)), h('span', {}, rangeText(it))),
+    h('span', { class: 'dose' }, h('span', {}, gearText(it)), h('b', {}, kgsText(done ? [today.at(-1).kg] : it.kgs)), h('span', {}, rangeText(it))),
     h('span', { class: 'status' }, note));
 }
 
@@ -162,11 +162,12 @@ function blockCard(b, i, w, prev) {
       h('p', { class: 'warm' }, `${JOINTS} Потом 10 лёгких повторов: «${EXERCISES[first.ex].name}». Потом ${addText(b.warmup.add)} — получится ${describeAssembly(b.assembly)}.`),
     ];
   } else {
-    kit = [h('b', {}, cap(describeAssembly(b.assembly))), h('p', { class: 'muted small' }, layoutText(b.warmup?.to ?? b.layout)),
+    kit = [h('b', {}, cap(describeAssembly(b.assembly))), h('p', { class: 'muted small' }, b.ready ? 'уже собрано' : layoutText(b.warmup?.to ?? b.layout)),
+      b.underfoot ? h('p', { class: 'warm' }, `Вторую гантель разбери. ${underfootText(b.underfoot)}.`) : null,
       warm ? h('p', { class: 'warm' }, JOINTS) : null];
   }
   const kindOf = (blk) => (blk.assembly && 'barbell' in blk.assembly ? 'barbell' : 'dumbbells');
-  const label = i === 0 ? 'Собери' : kindOf(b) !== kindOf(prev) ? 'Пересборка' : 'Смени блины';
+  const label = i === 0 ? 'Собери' : kindOf(b) !== kindOf(prev) ? 'Пересборка' : b.ready && !b.underfoot ? 'Возьми' : 'Смени блины';
   return h('section', { class: 'card kit' },
     h('span', { class: 'eyebrow' }, label),
     kit,
@@ -227,6 +228,7 @@ export function workoutScreen() {
 // Черновик значений: живёт, пока не нажато «Сделано» или не открыт другой
 // подход.
 let draft = null;
+const UNIT = { barbell: 'кг — вся штанга', pair: 'кг — каждая из двух гантелей', one: 'кг — нужна одна гантель' };
 const validSet = (it, d) => d.kg !== null && canHold(it.uses, d.kg) && Number.isInteger(d.reps) && d.reps >= 1;
 
 export function setScreen(exId) {
@@ -282,7 +284,7 @@ export function setScreen(exId) {
     it.pain ? h('p', { class: `advice ${it.pain.kind}` }, it.pain.text) : null,
     splitNow ? null : h('p', { class: `advice ${it.advice.kind}` }, it.advice.text),
     h('div', { class: 'card steppers' },
-      stepper('Вес', it.uses === 'barbell' ? 'кг — вся штанга' : 'кг — одна гантель', draft.kg,
+      stepper('Вес', UNIT[it.uses], draft.kg,
         { step: 5, min: lightestKg(it.uses), decimal: true, onchange: update('kg') }),
       stepper('Повторы', `повторов${perSideWord(it)}`, draft.reps, { step: 1, min: 1, decimal: false, onchange: update('reps') }),
       warning),

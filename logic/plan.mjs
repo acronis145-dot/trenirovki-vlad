@@ -3,7 +3,7 @@
 // (конституция 3.7, 3.10–3.14). Только расчёт: записи не меняет.
 
 import { DAYS, DELOAD_EVERY, EXERCISES, FIRST_WEEK, WEIGHTS_SINCE } from '../data/program.mjs';
-import { assemble, canHold, changeTo, describeAssembly, kgText, lightestKg, warmupFor } from './kit.mjs';
+import { assemble, canHold, changeTo, describeAssembly, kgText, lightestKg, warmupFor, without } from './kit.mjs';
 import { daysBetween, weekStart } from './week.mjs';
 
 const workSets = (w, ex) => w.sets.filter((s) => s.exercise === ex && s.kg !== null && s.reps !== null);
@@ -197,13 +197,14 @@ export function painAdvice(exerciseId, uses, kg, pain = {}) {
 }
 
 // Одна сборка на все эти упражнения под сегодняшние веса; если одной не
-// хватает (например, жим вырос, а разгибание осталось), — problem.
-export function blockAssembly(items) {
+// хватает (например, жим вырос, а разгибание осталось), — problem. plates —
+// из каких блинов.
+export function blockAssembly(items, plates) {
   const bar = items.filter((i) => i.uses === 'barbell');
   if (bar.length) {
     const kgs = [...new Set(bar.map((i) => i.kg))];
     if (bar.length !== items.length || kgs.length > 1) return { problem: `Одной сборкой не собрать: ${items.map((i) => `${EXERCISES[i.ex].name} ${kgText(i.kg)} кг`).join(', ')}` };
-    return check({ barbell: kgs[0] });
+    return check({ barbell: kgs[0] }, plates);
   }
   const pairs = [...new Set(items.filter((i) => i.uses === 'pair').map((i) => i.kg))];
   const singles = [...new Set(items.filter((i) => i.uses === 'one').map((i) => i.kg))];
@@ -211,20 +212,20 @@ export function blockAssembly(items) {
   if (pairs.length === 1 && singles.every((kg) => kg === pairs[0])) dumbbells = [pairs[0], pairs[0]];
   else if (pairs.length === 0 && singles.length <= 2) dumbbells = singles;
   else return { problem: `Одной сборкой не собрать: ${items.map((i) => `${EXERCISES[i.ex].name} ${kgText(i.kg)} кг`).join(', ')}` };
-  return check({ dumbbells });
+  return check({ dumbbells }, plates);
 }
 
-function check(assembly) {
-  const r = assemble(assembly);
+function check(assembly, plates) {
+  const r = assemble(assembly, plates);
   return r.ok ? { assembly, layout: r.layout } : { problem: `${describeAssembly(assembly)}: ${r.problem}` };
 }
 
 // Начало блока — сборка, которой хватает на как можно больше упражнений
 // подряд с первого.
-function blockStart(items) {
-  let found = blockAssembly(items.slice(0, 1));
+function blockStart(items, plates) {
+  let found = blockAssembly(items.slice(0, 1), plates);
   for (let k = 2; k <= items.length && !found.problem; k++) {
-    const a = blockAssembly(items.slice(0, k));
+    const a = blockAssembly(items.slice(0, k), plates);
     if (a.problem) break;
     found = a;
   }
@@ -239,7 +240,7 @@ const moves = (changes) => changes.reduce((n, c) => n + [...c.remove, ...c.add].
 // собранных, а если такой нет — меняется гантель, которая не нужна следующим
 // упражнениям блока (later), из равных — та, где меньше менять; вторая ручка
 // свободна — можно собрать её.
-function nextAssembly(state, layout, item, kg, later) {
+function nextAssembly(state, layout, item, kg, later, plates) {
   if (item.uses === 'barbell') return { barbell: kg };
   if (item.uses === 'pair') return { dumbbells: [kg, kg] };
   const d = state.dumbbells ?? [];
@@ -248,7 +249,7 @@ function nextAssembly(state, layout, item, kg, later) {
   const options = d.map((w, i) => ({ dumbbells: d.map((x, k) => (k === i ? kg : x)), lost: w }));
   if (d.length < 2) options.push({ dumbbells: [...d, kg], lost: null });
   const score = (o) => {
-    const r = changeTo(layout, { dumbbells: o.dumbbells });
+    const r = changeTo(layout, { dumbbells: o.dumbbells }, plates);
     return r.ok ? (o.lost !== null && neededLater(o.lost) ? 1000 : 0) + moves(r.changes) : Infinity;
   };
   const best = options.reduce((a, b) => (score(b) < score(a) ? b : a));
@@ -261,18 +262,22 @@ function nextAssembly(state, layout, item, kg, later) {
 // после них — split: { after — сколько подходов тяжёлым весом, kg — вес
 // остальных, change — что снять и надеть или null, если такая гантель уже
 // собрана }. warmup — разминка первого блока дня (3.9): после неё на ручках
-// раскладка warmup.to, от неё и считается смена. Не собрать — problem.
+// раскладка warmup.to, от неё и считается смена. underfoot — блины под
+// ногами: на гантели блока они не идут. end — что собрано к концу блока. Не
+// собрать — problem.
 function blockPlan(items, first) {
-  const start = blockStart(items);
-  if (start.problem) return { problem: start.problem, warmup: null, items: items.map((it) => ({ ...it, change: null, split: null })) };
-  const warmup = first ? warmupFor(start.assembly, items[0].uses, items[0].kg) : null;
+  const underfoot = items.map((it) => EXERCISES[it.ex].underfoot).find(Boolean) ?? null;
+  const plates = without(underfoot);
+  const start = { ...blockStart(items, plates), underfoot };
+  if (start.problem) return { ...start, warmup: null, end: null, items: items.map((it) => ({ ...it, change: null, split: null })) };
+  const warmup = first ? warmupFor(start.assembly, items[0].uses, items[0].kg, plates) : null;
   let state = start.assembly;
   let layout = warmup?.to ?? start.layout;
   // Перейти к весу kg: { change } (null — менять нечего) или { problem }.
   const move = (it, kg, later) => {
-    const next = nextAssembly(state, layout, it, kg, later);
+    const next = nextAssembly(state, layout, it, kg, later, plates);
     if (same(next, state)) return { change: null };
-    const r = changeTo(layout, next);
+    const r = changeTo(layout, next, plates);
     if (!r.ok) return { problem: `${EXERCISES[it.ex].name}: ${r.problem}` };
     state = next;
     layout = r.layout;
@@ -287,16 +292,29 @@ function blockPlan(items, first) {
     const problem = enter.problem ?? rest.problem;
     if (problem) {
       const left = items.slice(i).map((x) => ({ ...x, change: null, split: null }));
-      return { ...start, warmup, problem, items: [...out, ...left] };
+      return { ...start, warmup, problem, end: null, items: [...out, ...left] };
     }
     out.push({ ...it, change: enter.change, split: after > 0 ? { after, kg: it.kgs[after], change: rest.change } : null });
   }
-  return { ...start, warmup, items: out };
+  return { ...start, warmup, end: state, items: out };
+}
+
+// Собрано ли уже всё для сборки to: гантели нужных весов остались от
+// прошлого блока (end), менять нечего.
+function alreadyBuilt(end, to) {
+  if (!end?.dumbbells || !to?.dumbbells) return false;
+  const left = [...end.dumbbells];
+  return to.dumbbells.every((kg) => {
+    const i = left.indexOf(kg);
+    if (i >= 0) left.splice(i, 1);
+    return i >= 0;
+  });
 }
 
 // План дня. date — день тренировки (для разгрузочной недели и перерыва);
 // pain — оценка боли перед тренировкой; except — идущая тренировка. →
-// { title, deload, blocks: [{ assembly, layout, problem, warmup, items:
+// { title, deload, blocks: [{ assembly, layout, problem, warmup, underfoot,
+// ready — гантели уже собраны в прошлом блоке, items:
 // [{ ...строка программы, sets, kgs — вес каждого подхода, kg — первого,
 // reps, ranges — границы повторов каждого подхода, range — общие, advice,
 // pain, last, change, split }] }] }.
@@ -314,7 +332,10 @@ export function planDay(store, day, { date = null, pain = {}, except = null } = 
       advice: p.advice, last, pain: painAdvice(it.ex, it.uses, p.kgs[0], pain),
     };
   }), bi === 0));
-  return { title: d.title, name: d.name, deload, blocks };
+  return {
+    title: d.title, name: d.name, deload,
+    blocks: blocks.map((b, i) => ({ ...b, ready: i > 0 && alreadyBuilt(blocks[i - 1].end, b.assembly) })),
+  };
 }
 
 // Когда заканчивать подход (3.7, 3.12): 2–3 повтора в запасе — на повторе,

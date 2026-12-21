@@ -35,9 +35,15 @@ export const fmtDate = (date, thisYear = new Date().getFullYear()) => {
 export const dayNum = (date) => Number(date.slice(8));
 
 export const fmtKg = (kg) => (kg === null ? '—' : `${kgText(kg)} кг`);
-// Вес по подходам плана: «15 кг» или «20 → 15 кг» — новый вес сначала на
-// первых подходах, потом прежний (3.10).
-export const doseText = (item) => `${[...new Set(item.kgs)].map(kgText).join(' → ')} кг`;
+// Чем и с каким весом: «одна гантель 25 кг», «две гантели по 15 кг»,
+// «штанга 32 кг» — сколько гантелей брать, видно везде, где назван вес.
+// «20 → 15 кг» — новый вес сначала на первых подходах, потом прежний (3.10).
+const GEAR = { barbell: 'штанга', pair: 'две гантели по', one: 'одна гантель' };
+export const gearText = (item) => GEAR[item.uses];
+export const kgsText = (kgs) => `${[...new Set(kgs)].map(kgText).join(' → ')} кг`;
+export const doseText = (item) => `${gearText(item)} ${kgsText(item.kgs)}`;
+// Блины под ногами (подъёмы на носки): их надо отложить, а не надеть.
+export const underfootText = (u) => `Под ноги — ${u.count} блина по ${kgText(u.kg)} кг, по одному под каждую стопу`;
 // «15 кг × 6, 10 × 12, 10 × 12» — как в журнале; пустое — прочерком.
 export const fmtSets = (sets) => sets
   .map((s, i) => `${s.kg === null ? '—' : kgText(s.kg)}${i === 0 && s.kg !== null ? ' кг' : ''} × ${s.reps ?? '—'}`)
@@ -82,7 +88,7 @@ const sameSides = (layout) => layout.every((l) => sideText(l.perSide) === sideTe
 // Что надеть: раскладка из kit.mjs.
 export function layoutText(layout) {
   if (layout.every((l) => !l.perSide.length)) return 'без блинов';
-  if (layout[0].kind === 'barbell') return `на каждую сторону ${sideText(layout[0].perSide)}`;
+  if (layout.length === 1) return `на каждую сторону ${sideText(layout[0].perSide)}`;
   if (layout.length === 2 && sameSides(layout)) return `на каждую сторону каждой гантели ${sideText(layout[0].perSide)}`;
   return layout.map((l) => `гантель ${kgText(l.kg)} кг: на каждую сторону ${sideText(l.perSide) || 'ничего'}`).join('; ');
 }

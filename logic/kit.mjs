@@ -13,6 +13,11 @@ export const PLATES = Object.freeze([
   Object.freeze({ kg: 5, count: 8 }),
   Object.freeze({ kg: 2.5, count: 4 }),
 ]);
+// Что остаётся в наборе, если часть блинов отложена — например, под ноги.
+// aside — { kg, count } или null.
+export const without = (aside, plates = PLATES) => (aside
+  ? plates.map((p) => (p.kg === aside.kg ? { ...p, count: p.count - aside.count } : p))
+  : plates);
 export const BARBELL_BASE_KG = 2;
 export const BARBELL_MAX_KG = 32; // 2.4: больше блинов на ручки не помещается
 export const DUMBBELL_MAX_KG = 25; // 2.3
