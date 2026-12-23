@@ -1,13 +1,14 @@
 // Экраны тренировки: оценка боли перед началом (3.13), сборка и разминка
 // (3.9), подход (вес, повторы, «Сделано»), таймер отдыха, отмена последнего
-// подхода, окончание с заметкой, итог.
+// подхода, окончание с заметкой, итог, продолжение законченной. Экраны знают
+// тренировку по id: она может идти после полуночи или быть прошлой (Р-30).
 
 import { DAYS, EXERCISES, MUSCLES, ZONES, VERSION } from '../data/program.mjs';
 import { planDay, stopRule } from '../logic/plan.mjs';
-import { startWorkout, recordSet, undoLastSet, finishWorkout, activeWorkout } from '../logic/records.mjs';
+import { startWorkout, recordSet, undoLastSet, finishWorkout, reopenWorkout, activeWorkout, workoutById } from '../logic/records.mjs';
 import { canHold, describeAssembly, lightestKg } from '../logic/kit.mjs';
 import { dayOf, todayLocal } from '../logic/week.mjs';
-import { restLeft, clock } from '../logic/rest.mjs';
+import { restLeft, clock, activeMinutes } from '../logic/rest.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
 import { exercisePicture } from './card.mjs';
 import { PICTURES } from '../data/pictures.mjs';
@@ -67,9 +68,10 @@ export async function keepAwake(on) {
   }
 }
 
+const setTimes = (w) => w.sets.map((s) => Date.parse(s.at)).filter(Number.isFinite);
 function elapsedText(w) {
-  const t = (w?.sets ?? []).map((s) => Date.parse(s.at)).filter(Number.isFinite);
-  return t.length ? `${Math.round((Date.now() - Math.min(...t)) / 60_000)} мин` : null;
+  const t = setTimes(w);
+  return t.length ? `${activeMinutes([...t, Date.now()])} мин` : null;
 }
 
 // Число крупно с кнопками «−» и «+»; ввод с клавиатуры тоже работает.
@@ -92,21 +94,23 @@ const dayZones = (key) => Object.keys(ZONES)
   .filter((z) => DAYS[key].blocks.some((b) => b.items.some((i) => EXERCISES[i.ex].zones.includes(z))));
 let painDraft = null;
 
-export function painScreen() {
-  const today = todayLocal();
-  const key = dayOf(today);
+// day — день программы, который начинают: сегодняшний или прошлый.
+export function painScreen(day) {
+  const date = day ?? todayLocal();
+  const key = dayOf(date);
   const d = DAYS[key];
-  if (d.rest) return [topbar(null, '#/'), h('h1', {}, 'Сегодня отдых'), h('p', { class: 'muted' }, d.note)];
-  if (activeWorkout(state.store, today)) return workoutScreen();
+  if (d.rest) return [topbar(null, '#/'), h('h1', {}, `${d.name} — отдых`), h('p', { class: 'muted' }, d.note)];
+  const open = activeWorkout(state.store, date);
+  if (open) return workoutScreen(open.id);
   const zones = dayZones(key);
-  if (painDraft?.date !== today) painDraft = { date: today, values: Object.fromEntries(zones.map((z) => [z, 0])) };
+  if (painDraft?.date !== date) painDraft = { date, values: Object.fromEntries(zones.map((z) => [z, 0])) };
   const set = (z) => (v, rerender) => {
     if (v === null || !Number.isInteger(v) || v < 0 || v > 10) return;
     painDraft.values[z] = v;
     if (rerender) refresh();
   };
   return [
-    topbar(null, '#/'),
+    topbar(null, `#/d/${date}`),
     h('h1', {}, `${d.name}: ${d.title.toLowerCase()}`),
     h('p', {}, 'Как болят мышцы после прошлых тренировок?'),
     h('p', { class: 'banner' }, 'Это шкала боли, а не готовности: 0 — не болит, 10 — болит очень сильно.'),
@@ -116,12 +120,12 @@ export function painScreen() {
     h('div', { class: 'action-bar' }, h('button', {
       class: 'primary', type: 'button',
       onclick: () => {
-        const id = `${today}-${Date.now().toString(36)}`;
+        const id = `${date}-${Date.now().toString(36)}`;
         const pain = { ...painDraft.values };
-        if (apply((s) => startWorkout(s, { id, date: today, day: key, program: VERSION, pain }))) {
+        if (apply((s) => startWorkout(s, { id, date, day: key, program: VERSION, pain }))) {
           painDraft = null;
           setRest(0);
-          go('#/w');
+          go(`#/w/${id}`);
         }
       },
     }, 'Начать тренировку')),
@@ -137,7 +141,7 @@ function exerciseRow(it, w) {
   const complete = done >= it.sets;
   const note = done ? `${complete ? '✓ ' : ''}сделано ${done} из ${it.sets}` : (it.pain ?? it.advice).text;
   const pic = PICTURES[it.ex];
-  return h('a', { class: `exercise${complete ? ' complete' : done ? ' started' : ''}`, href: `#/w/${it.ex}` },
+  return h('a', { class: `exercise${complete ? ' complete' : done ? ' started' : ''}`, href: `#/w/${w.id}/${it.ex}` },
     pic ? h('img', { class: 'thumb', src: pic.files[1], alt: '', loading: 'lazy', decoding: 'async' }) : null,
     h('span', { class: 'name' }, EXERCISES[it.ex].name),
     h('span', { class: 'dose' }, h('span', {}, gearText(it)), h('b', {}, kgsText(done ? [today.at(-1).kg] : it.kgs)), h('span', {}, rangeText(it))),
@@ -178,10 +182,28 @@ function blockCard(b, i, w, prev) {
     })));
 }
 
+// --- Продолжить законченную ------------------------------------------------
+// Подходы, записанные до «Закончить», уже ушли в таблицу, а она ничего не
+// убирает: отменить можно только записанные после продолжения. Сколько их
+// было — хранится отдельно от записей: { id тренировки: число подходов }.
+const REOPENED_KEY = 'vlad-dnevnik.reopened';
+function keptSets() {
+  try { return JSON.parse(phone.getItem(REOPENED_KEY)) ?? {}; } catch { return {}; }
+}
+export function reopenButton(w) {
+  return h('button', {
+    class: 'secondary', type: 'button',
+    onclick: () => {
+      try { phone.setItem(REOPENED_KEY, JSON.stringify({ ...keptSets(), [w.id]: w.sets.length })); } catch { /* сохранится ли сама запись, скажет apply */ }
+      if (apply((s) => reopenWorkout(s, w.id))) { setRest(0); go(`#/w/${w.id}`); }
+    },
+  }, 'Продолжить тренировку');
+}
+
 // Последний записанный подход идущей тренировки и его отмена.
 function undoLine(w) {
   const last = w.sets.at(-1);
-  if (!last) return null;
+  if (!last || w.sets.length <= (keptSets()[w.id] ?? 0)) return null;
   return h('div', { class: 'undo' },
     h('span', {}, h('span', { class: 'muted' }, 'Записано: '), `${EXERCISES[last.exercise].name}, ${fmtSets([last])}`),
     h('button', {
@@ -190,11 +212,11 @@ function undoLine(w) {
     }, 'Отменить'));
 }
 
-// Закончить — в два нажатия: после этого записи тренировки не меняются.
+// Закончить — в два нажатия. Пустую тоже можно: сама она не закроется, а день
+// с пустой законченной можно начать заново.
 let noteDraft = { id: null, text: '' };
 function finishSection(w) {
-  if (!w.sets.length) return null;
-  if (noteDraft.id !== w.id) noteDraft = { id: w.id, text: '' };
+  if (noteDraft.id !== w.id) noteDraft = { id: w.id, text: w.note };
   let armed = false;
   const btn = h('button', {
     class: 'secondary', type: 'button',
@@ -210,13 +232,15 @@ function finishSection(w) {
     btn);
 }
 
-export function workoutScreen() {
-  const w = activeWorkout(state.store, todayLocal());
+export function workoutScreen(id) {
+  const w = workoutById(state.store, id);
   if (!w) return notStarted();
+  if (w.finished) return summaryScreen(id);
   const plan = planDay(state.store, w.day, { date: w.date, pain: w.pain, except: w.id });
   return [
     topbar(null, '#/', elapsedText(w)),
     h('h1', {}, plan.title),
+    w.date !== todayLocal() ? h('p', { class: 'muted' }, `День программы: ${fmtDate(w.date).toLowerCase()}`) : null,
     deloadNote(plan),
     restStrip(),
     plan.blocks.map((b, i) => blockCard(b, i, w, plan.blocks[i - 1])),
@@ -231,9 +255,11 @@ let draft = null;
 const UNIT = { barbell: 'кг — вся штанга', pair: 'кг — каждая из двух гантелей', one: 'кг — нужна одна гантель' };
 const validSet = (it, d) => d.kg !== null && canHold(it.uses, d.kg) && Number.isInteger(d.reps) && d.reps >= 1;
 
-export function setScreen(exId) {
-  const w = activeWorkout(state.store, todayLocal());
+export function setScreen(id, exId) {
+  const w = workoutById(state.store, id);
   if (!w) return notStarted();
+  if (w.finished) return summaryScreen(id);
+  const list = `#/w/${id}`;
   const it = planDay(state.store, w.day, { date: w.date, pain: w.pain, except: w.id }).blocks.flatMap((b) => b.items).find((x) => x.ex === exId);
   if (!it) return null;
   const done = setsOf(w, exId);
@@ -254,7 +280,7 @@ export function setScreen(exId) {
       const set = { exercise: exId, kg: draft.kg, reps: draft.reps, at: new Date().toISOString() };
       if (!apply((s) => recordSet(s, w.id, set))) return;
       setRest(Date.now() + it.rest * 1000);
-      if (n + 1 >= it.sets) go('#/w');
+      if (n + 1 >= it.sets) go(list);
       else refresh();
     },
   }, complete ? 'Записать ещё подход' : 'Сделано');
@@ -269,7 +295,7 @@ export function setScreen(exId) {
   };
 
   return [
-    topbar(null, '#/w', elapsedText(w)),
+    topbar(null, list, elapsedText(w)),
     h('h1', {}, EXERCISES[exId].name),
     exercisePicture(exId, { compact: true, href: `#/x/${exId}` }),
     h('p', { class: 'muted' }, complete
@@ -296,29 +322,28 @@ export function setScreen(exId) {
     h('div', { class: 'action-bar' },
       restStrip(),
       undoLine(w),
-      complete ? h('a', { class: 'primary', href: '#/w' }, 'К списку упражнений') : null,
+      complete ? h('a', { class: 'primary', href: list }, 'К списку упражнений') : null,
       doneButton),
   ];
 }
 
 // --- Итог ------------------------------------------------------------------
 export function summaryScreen(id) {
-  const w = state.store.workouts.find((x) => x.id === id);
+  const w = workoutById(state.store, id);
   if (!w) return null;
   const order = [...new Set(w.sets.map((s) => s.exercise))];
-  const t = w.sets.map((s) => Date.parse(s.at)).filter(Number.isFinite);
-  const minutes = t.length > 1 ? Math.round((Math.max(...t) - Math.min(...t)) / 60_000) : 0;
   return [
     topbar(null, '#/'),
     h('h1', {}, 'Тренировка записана'),
+    h('p', { class: 'muted' }, fmtDate(w.date)),
     h('div', { class: 'stats' },
       h('div', { class: 'stat' }, h('b', {}, w.sets.length), h('span', { class: 'muted small' }, setsWord(w.sets.length))),
       h('div', { class: 'stat' }, h('b', {}, order.length), h('span', { class: 'muted small' }, 'упражнений')),
-      h('div', { class: 'stat' }, h('b', {}, minutes), h('span', { class: 'muted small' }, 'минут'))),
+      h('div', { class: 'stat' }, h('b', {}, activeMinutes(setTimes(w))), h('span', { class: 'muted small' }, 'минут'))),
     h('ul', { class: 'card sets-list' }, order.map((ex) => h('li', {},
       h('span', {}, EXERCISES[ex].name), h('span', {}, fmtSets(w.sets.filter((s) => s.exercise === ex)))))),
     w.note ? h('p', { class: 'muted' }, `«${w.note}»`) : null,
     h('p', { class: 'muted small' }, `Главное сегодня: ${[...new Set(order.map((ex) => MUSCLES[EXERCISES[ex].main].toLowerCase()))].join(', ')}.`),
-    h('div', { class: 'action-bar' }, h('a', { class: 'primary', href: '#/' }, 'На главную')),
+    h('div', { class: 'action-bar' }, reopenButton(w), h('a', { class: 'primary', href: '#/' }, 'На главную')),
   ];
 }

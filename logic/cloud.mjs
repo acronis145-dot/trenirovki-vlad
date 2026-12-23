@@ -4,14 +4,17 @@
 // меняется. Приёмник — скрипт таблицы (инструменты/таблица.gs): он
 // объединяет присланное со своей копией и ничего из неё не убирает.
 //
-// Отправляются только устоявшиеся тренировки — законченные или прошлых дней:
-// в идущей сегодня последний подход ещё можно отменить.
+// Отправляются только устоявшиеся тренировки — законченные и те незаконченные,
+// где ни вчера, ни сегодня ничего не записано: в идущей последний подход ещё
+// можно отменить, а таблица присланное не убирает. Вчерашняя может идти и
+// после полуночи.
 //
 // Адрес скрипта хранится только в телефоне (CLOUD_KEY), в опубликованное
 // приложение не попадает: кто знает адрес, тот может дописать в таблицу.
 
 import { DAYS, EXERCISES, ZONES } from '../data/program.mjs';
 import { STORAGE_KEY } from './storage.mjs';
+import { addDays, todayLocal } from './week.mjs';
 
 export const CLOUD_KEY = `${STORAGE_KEY}.cloud`;
 
@@ -19,13 +22,18 @@ export const CLOUD_KEY = `${STORAGE_KEY}.cloud`;
 const ADDRESS = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 export const validAddress = (url) => ADDRESS.test(String(url).trim());
 
+// День последней записи в тренировке; подходов нет — её дата.
+const lastDay = (w) => w.sets.reduce((d, s) => {
+  const day = s.at ? todayLocal(new Date(s.at)) : d;
+  return day > d ? day : d;
+}, w.date);
 export const settled = (store, today) => ({
   ...store,
-  workouts: store.workouts.filter((w) => w.finished || w.date < today),
+  workouts: store.workouts.filter((w) => w.finished || addDays(lastDay(w), 1) < today),
 });
 
-// finished — чтобы ушла и отметка «закончена» у тренировки прошлого дня,
-// закрытой без новых подходов.
+// finished — чтобы ушла и отметка «закончена» у тренировки, которую закончили
+// позже без новых подходов.
 export const counts = (store) => ({
   workouts: store.workouts.length,
   sets: store.workouts.reduce((n, w) => n + w.sets.length, 0),

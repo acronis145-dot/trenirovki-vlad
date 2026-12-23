@@ -25,7 +25,12 @@
 // Все функции чистые: возвращают новое хранилище и никогда не удаляют и не
 // меняют уже записанное — только добавляют. Единственное исключение: пока
 // тренировка идёт, последний подход можно отменить — это исправление
-// ошибочного нажатия, а не история. Законченные тренировки неприкосновенны.
+// ошибочного нажатия, а не история. В законченную тренировку ничего не
+// записать, пока её не открыли снова (reopenWorkout, Р-30).
+//
+// date — день программы, к которому относится тренировка, а не день на
+// часах: тренировка может закончиться после полуночи или через несколько
+// дней. Сама она не закрывается никогда (Р-30).
 
 import { DAYS, EXERCISES, ZONES } from '../data/program.mjs';
 
@@ -131,16 +136,22 @@ export const undoLastSet = (store, id) => updateOpen(store, id, (w) => {
 
 export const finishWorkout = (store, id, note = '') => updateOpen(store, id, (w) => ({ ...w, note, finished: true }));
 
-// Тренировка прошлого дня, которую забыли закончить, закрывается сама:
-// продолжить можно только сегодняшнюю, а её подходы уже записаны. Подходы и
-// заметка не меняются. Закрывать нечего — то же самое хранилище.
-export function closePast(store, today) {
-  const open = (w) => !w.finished && w.date < today;
-  if (!store.workouts.some(open)) return store;
-  return { ...store, workouts: store.workouts.map((w) => (open(w) ? { ...w, finished: true } : w)) };
+// Продолжить законченную: подходы и заметка те же, дальше можно записывать.
+// Пропуск не продолжить — в нём нет тренировки.
+export function reopenWorkout(store, id) {
+  const w = store.workouts.find((x) => x.id === id);
+  if (!w) throw new Error(`Нет тренировки ${id}`);
+  if (w.status !== 'done') throw new Error('Это пропуск — продолжать нечего');
+  return { ...store, workouts: store.workouts.map((x) => (x.id === id ? { ...x, finished: false } : x)) };
 }
 
-// Идущая тренировка этого дня: последняя не законченная. Нет — null.
+export const workoutById = (store, id) => store.workouts.find((w) => w.id === id) ?? null;
+
+// Незаконченные тренировки любых дней, новые сверху.
+export const openWorkouts = (store) => store.workouts.filter((w) => !w.finished)
+  .sort((a, b) => b.date.localeCompare(a.date));
+
+// Незаконченная тренировка этого дня: последняя. Нет — null.
 export const activeWorkout = (store, date) => store.workouts.findLast((w) => !w.finished && w.date === date) ?? null;
 
 // Все записи этого дня, по порядку записи.

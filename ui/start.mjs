@@ -3,11 +3,12 @@
 
 import { DAYS, EXERCISES, VERSION } from '../data/program.mjs';
 import { planDay } from '../logic/plan.mjs';
-import { skipDay, workoutsOn } from '../logic/records.mjs';
+import { activeWorkout, openWorkouts, skipDay, workoutsOn } from '../logic/records.mjs';
 import { lastBackupDate } from '../logic/storage.mjs';
 import { describeAssembly } from '../logic/kit.mjs';
 import { addDays, dayOf, todayLocal, weekDates } from '../logic/week.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
+import { reopenButton } from './workout.mjs';
 import { h, cap, fmtDate, dayNum, doseText, rangeText, underfootText, deloadNote } from './dom.mjs';
 
 // Состояние дня по записям: идёт, сделан, пропущен или ничего.
@@ -19,7 +20,7 @@ function statusOf(date) {
   return null;
 }
 const MARK = { active: '•', done: '✓', skipped: '–' };
-const STATUS_TEXT = { active: 'идёт', done: 'сделано', skipped: 'пропущено' };
+const STATUS_TEXT = { active: 'не закончена', done: 'сделано', skipped: 'пропущено' };
 
 function weekStrip(selected, today) {
   return h('nav', { class: 'days', 'aria-label': 'Неделя' }, weekDates(selected).map((d) => {
@@ -63,13 +64,19 @@ function plannedBlocks(key, date) {
 }
 
 function dayActions(date, today, st) {
-  if (st === 'active') return h('a', { class: 'primary', href: '#/w' }, 'Продолжить тренировку');
-  if (st === 'done') return h('a', { class: 'secondary', href: '#/history' }, 'Тренировка записана ✓');
+  if (st === 'active') return h('a', { class: 'primary', href: `#/w/${activeWorkout(state.store, date).id}` }, 'Продолжить тренировку');
+  if (st === 'done') {
+    const w = workoutsOn(state.store, date).findLast((x) => x.status === 'done' && x.sets.length);
+    return reopenButton(w);
+  }
   if (st === 'skipped') return h('p', { class: 'muted' }, 'Отмечен пропуск');
   if (date > today) return h('p', { class: 'muted' }, 'Этот день ещё впереди');
-  if (date < today) return skipBlock(date);
-  return [h('a', { class: 'primary', href: '#/pain' }, 'Начать тренировку'), skipBlock(date)];
+  return [h('a', { class: 'primary', href: `#/pain/${date}` }, 'Начать тренировку'), skipBlock(date)];
 }
+
+// Незаконченные тренировки других дней — на виду: сами они не закрываются.
+const unfinished = (sel) => openWorkouts(state.store).filter((w) => w.date !== sel)
+  .map((w) => h('a', { class: 'banner', href: `#/w/${w.id}` }, `Не закончена тренировка: ${fmtDate(w.date).toLowerCase()} — продолжить`));
 
 function backupReminder(today) {
   const done = state.store.workouts.some((w) => w.status === 'done' && w.sets.length);
@@ -86,6 +93,7 @@ export function startScreen(date) {
   const st = statusOf(sel);
   return [
     h('header', { class: 'topbar' }, h('h2', {}, 'Дневник'), h('span', { class: 'topbar-extra' }, fmtDate(today))),
+    unfinished(sel),
     backupReminder(today),
     h('div', { class: 'links weeknav' },
       h('a', { href: `#/d/${addDays(sel, -7)}` }, '‹ Неделя назад'),

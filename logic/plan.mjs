@@ -43,12 +43,15 @@ function afterBreak(dates, date) {
 // подходов или веса меньше нарочно: разгрузочная неделя (3.14), боль в зоне
 // упражнения от PAIN_LIGHTER и первая тренировка после перерыва (3.13) —
 // иначе несделанный по правилу подход посчитался бы неудачным (3.10). Вес
-// тогда считается от тренировки до них. Не делалось — null.
-export function lastTime(store, ex, except = null) {
+// тогда считается от тренировки до них. date — день тренировки, для которой
+// план: более поздние — не «прошлый раз» (прошлую тренировку можно
+// продолжить, Р-30). Не делалось — null.
+export function lastTime(store, ex, except = null, date = null) {
   const seen = seenDates(store, ex, except);
   let found = null;
   for (const w of store.workouts) {
     if (w.id === except || w.status !== 'done' || w.date < WEIGHTS_SINCE || isDeload(w.date)) continue;
+    if (date !== null && w.date > date) continue;
     if (worstPain(ex, w.pain) >= PAIN_LIGHTER || afterBreak(seen, w.date)) continue;
     const sets = workSets(w, ex);
     if (sets.length && (!found || w.date >= found.date)) found = { date: w.date, sets };
@@ -323,7 +326,7 @@ export function planDay(store, day, { date = null, pain = {}, except = null } = 
   if (!d || d.rest) return null;
   const deload = date !== null && isDeload(date);
   const blocks = d.blocks.map((b, bi) => blockPlan(b.items.map((it) => {
-    const last = lastTime(store, it.ex, except);
+    const last = lastTime(store, it.ex, except, date);
     const regular = progression(it, last);
     const planned = deload ? deloadPlan(it, regular, last) : regular;
     const p = date !== null && afterBreak(seenDates(store, it.ex, except), date) ? breakPlan(it, planned) : planned;

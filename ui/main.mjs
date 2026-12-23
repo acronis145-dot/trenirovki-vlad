@@ -3,9 +3,7 @@
 // итог), card.mjs (как делать), history.mjs (история), backup.mjs (копия
 // записей), cloud.mjs (копия в Google-таблицу). Записи — state.mjs.
 
-import { keeper, state, setRerender, commit } from './state.mjs';
-import { closePast } from '../logic/records.mjs';
-import { todayLocal } from '../logic/week.mjs';
+import { keeper, state, setRerender } from './state.mjs';
 import { h, topbar } from './dom.mjs';
 import { startScreen } from './start.mjs';
 import { painScreen, workoutScreen, setScreen, summaryScreen, keepAwake } from './workout.mjs';
@@ -34,18 +32,14 @@ const saveErrorBanner = () => (state.saveError ? h('p', { class: 'banner error',
 // scroll — к началу экрана при переходе; при нажатиях внутри экрана (±,
 // отмена) страница остаётся на месте.
 function render(scroll = true) {
-  // Новый день: вчерашняя тренировка без «Закончить» закрывается — иначе день
-  // навсегда «идёт», а продолжить его нельзя.
-  if (keeper.ok) {
-    const closed = closePast(state.store, todayLocal());
-    if (closed !== state.store) commit(closed);
-  }
-  const [, screen, arg] = (location.hash || '#/').split('/');
+  const [, screen, arg, arg2] = (location.hash || '#/').split('/');
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(arg ?? '') ? arg : null;
+  // Тренировка — по её id, а не «сегодняшняя»: она идёт и после полуночи.
   const views = {
     '': () => startScreen(null),
-    d: () => startScreen(/^\d{4}-\d{2}-\d{2}$/.test(arg ?? '') ? arg : null),
-    pain: painScreen,
-    w: () => (arg ? setScreen(arg) : workoutScreen()),
+    d: () => startScreen(date),
+    pain: () => painScreen(date),
+    w: () => (arg2 ? setScreen(arg, arg2) : workoutScreen(arg)),
     x: () => cardScreen(arg),
     done: () => summaryScreen(arg),
     history: historyScreen,
@@ -55,8 +49,7 @@ function render(scroll = true) {
   app.replaceChildren(...[saveErrorBanner(), view() ?? notFound()].flat(3).filter(Boolean));
   if (scroll) window.scrollTo(0, 0);
   keepAwake(keeper.ok && (screen === 'w' || screen === 'pain'));
-  // Закончил тренировку или открыл приложение на следующий день — новые
-  // записи уходят в таблицу.
+  // Закончил тренировку — новые записи уходят в таблицу.
   syncIfNeeded();
 }
 
