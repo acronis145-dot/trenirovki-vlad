@@ -39,6 +39,7 @@ export function cardScreen(id) {
     h('section', { class: 'card' }, h('span', { class: 'eyebrow' }, 'Как делать'), h('ol', { class: 'plain-list' }, ex.how.map((t) => h('li', {}, t)))),
     h('section', { class: 'card' }, h('span', { class: 'eyebrow' }, 'Частые ошибки'), h('ul', { class: 'plain-list' }, ex.mistakes.map((t) => h('li', {}, t)))),
     ex.tip ? h('section', { class: 'card' }, h('span', { class: 'eyebrow' }, 'Совет'), h('p', {}, ex.tip)) : null,
+    ex.harder ? h('section', { class: 'card' }, h('span', { class: 'eyebrow' }, 'Когда «Дневник» напишет «Труднее»'), h('p', {}, `${cap(ex.harder)}. До этого — как описано выше.`)) : null,
     h('p', { class: 'banner' }, 'Резкая боль в суставе или спине — сразу остановись. Портится техника — сними вес.'),
   ];
 }

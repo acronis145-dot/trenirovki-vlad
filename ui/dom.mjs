@@ -86,7 +86,7 @@ export function parseNum(text) {
 export function topbar(title, back, extra = null) {
   const onclick = typeof back === 'function' ? back : () => go(back);
   return h('header', { class: 'topbar' },
-    back ? h('button', { class: 'back', type: 'button', onclick, 'aria-label': 'Назад' }, '‹ Назад') : null,
+    back ? h('button', { class: 'back-button', type: 'button', onclick, 'aria-label': 'Назад' }, '‹ Назад') : null,
     title ? h('h2', {}, title) : null,
     extra ? h('span', { class: 'topbar-extra' }, extra) : null);
 }

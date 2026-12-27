@@ -67,7 +67,7 @@ a { color: var(--accent); }
 .topbar { display: flex; align-items: center; gap: 8px; min-height: var(--tap); }
 .topbar h2 { flex: 1; }
 .topbar-extra { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
-.back {
+.back-button {
   min-width: var(--tap); min-height: var(--tap);
   border: 0; background: none; color: var(--accent);
   font: inherit; padding: 0 8px 0 0; text-align: left; cursor: pointer;
@@ -163,9 +163,11 @@ a { color: var(--accent); }
 
 /* Советы: вес, повторы, боль */
 .advice { display: inline-block; justify-self: start; border-radius: 12px; padding: 6px 12px; font-size: 15px; background: var(--surface-2); }
-.advice.up, .advice.step { color: var(--up); }
+.advice.up, .advice.step, .advice.harder { color: var(--up); }
 .advice.back, .advice.ceiling, .advice.lighter { background: var(--warn-bg); color: var(--warn-text); }
 .advice.skip { background: var(--error-bg); color: var(--error-text); font-weight: 600; }
+/* Как двигаться в каждом повторе */
+.tempo { font-weight: 600; }
 
 /* Таймер отдыха */
 .rest {
@@ -208,7 +210,7 @@ a { color: var(--accent); }
 /* Числа крупно: вес, повторы, боль */
 .steppers { display: grid; gap: 12px; }
 .stepper { display: grid; grid-template-columns: 60px 1fr 60px; gap: 10px; align-items: center; }
-.step {
+.step-button {
   min-height: 60px; border: 0; border-radius: 16px;
   background: var(--surface-2); color: var(--text);
   font: inherit; font-size: 30px; cursor: pointer; touch-action: manipulation;
@@ -253,6 +255,6 @@ textarea { min-height: 88px; }
 .stat b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .exercise, .primary, .step, .daybtn { transition: transform 80ms ease; }
-  .exercise:active, .primary:active, .step:active, .daybtn:active { transform: scale(0.985); }
+  .exercise, .primary, .step-button, .daybtn { transition: transform 80ms ease; }
+  .exercise:active, .primary:active, .step-button:active, .daybtn:active { transform: scale(0.985); }
 }

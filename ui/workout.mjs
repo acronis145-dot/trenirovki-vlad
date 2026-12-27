@@ -84,9 +84,9 @@ function stepper(label, unit, value, { step, min, max = Infinity, decimal, oncha
   });
   const shift = (d) => onchange(Math.min(max, Math.max(min, (value ?? min) + d)), true);
   return h('div', { class: decimal ? 'stepper' : 'stepper reps' },
-    h('button', { class: 'step', type: 'button', 'aria-label': `${label}: меньше`, onclick: () => shift(-step) }, '−'),
+    h('button', { class: 'step-button', type: 'button', 'aria-label': `${label}: меньше`, onclick: () => shift(-step) }, '−'),
     h('label', { class: 'stepper-mid' }, input, h('span', { class: 'unit' }, unit)),
-    h('button', { class: 'step', type: 'button', 'aria-label': `${label}: больше`, onclick: () => shift(step) }, '+'));
+    h('button', { class: 'step-button', type: 'button', 'aria-label': `${label}: больше`, onclick: () => shift(step) }, '+'));
 }
 
 // --- Оценка боли перед тренировкой (3.13) -----------------------------------
@@ -336,6 +336,7 @@ export function setScreen(id, exId) {
       ? `Теперь смени блины: ${changeText(it.split.change)}`
       : `Дальше — гантель ${fmtKg(it.split.kg)}: она уже собрана`) : null,
     it.pain ? h('p', { class: `advice ${it.pain.kind}` }, it.pain.text) : null,
+    it.tempo ? h('p', { class: 'tempo' }, it.tempo) : null,
     splitNow ? null : h('p', { class: `advice ${it.advice.kind}` }, it.advice.text),
     waiting ? null : h('div', { class: 'card steppers' },
       it.uses === 'body' ? null : stepper('Вес', UNIT[it.uses], draft.kg,

@@ -19,7 +19,7 @@ export const CREDITS = {
 const pair = (base, ext, credit) => ({ files: [`images/${base}-1.${ext}`, `images/${base}-2.${ext}`], credit });
 
 export const PICTURES = {
-  rdl_db: pair('rdl', 'svg', 'everkinetic'),
+  rdl_pause: pair('rdl', 'svg', 'everkinetic'),
   db_row_pause: pair('db_bent_row', 'svg', 'own'),
   couch_press: pair('couch_press', 'webp', 'own'),
   couch_pause: pair('couch_press', 'webp', 'own'),
