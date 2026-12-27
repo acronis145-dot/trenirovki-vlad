@@ -1,5 +1,5 @@
 // Собрано инструменты/сайт.mjs — вручную не править.
-const CACHE = 'dnevnik-0d8619b21c72';
+const CACHE = 'dnevnik-909fcb8a971b';
 const FILES = [
   "./",
   "version.txt",
@@ -8,8 +8,8 @@ const FILES = [
   "icons/icon-180.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
-  "images/bb_row-1.svg",
-  "images/bb_row-2.svg",
+  "images/bb_curl-1.svg",
+  "images/bb_curl-2.svg",
   "images/calf_seated-1.svg",
   "images/calf_seated-2.svg",
   "images/calf_stand-1.svg",
@@ -30,12 +30,14 @@ const FILES = [
   "images/lunge-2.png",
   "images/oh_ext-1.png",
   "images/oh_ext-2.png",
+  "images/plank-1.svg",
+  "images/plank-2.svg",
+  "images/pushup-1.svg",
+  "images/pushup-2.svg",
   "images/rdl-1.svg",
   "images/rdl-2.svg",
   "images/rear_fly-1.svg",
   "images/rear_fly-2.svg",
-  "images/woodchop-1.webp",
-  "images/woodchop-2.webp",
   "index.html",
   "logic/cloud.mjs",
   "logic/journal.mjs",
@@ -45,6 +47,7 @@ const FILES = [
   "logic/rest.mjs",
   "logic/restore.mjs",
   "logic/storage.mjs",
+  "logic/watch.mjs",
   "logic/week.mjs",
   "manifest.webmanifest",
   "styles.css",
@@ -56,13 +59,14 @@ const FILES = [
   "ui/main.mjs",
   "ui/start.mjs",
   "ui/state.mjs",
+  "ui/stopwatch.mjs",
   "ui/workout.mjs"
 ];
 
 // Метка версии в адресе и cache: 'reload' — каждый файл прямо с сайта, а не
 // из кэша браузера или GitHub, где он мог остаться от прошлой версии.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(`${f}?v=0d8619b21c72`, { cache: 'reload' })))));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(`${f}?v=909fcb8a971b`, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (e) => {

@@ -3,7 +3,8 @@
 // из данных.
 
 import { EXERCISES } from '../data/program.mjs';
-import { kgText } from '../logic/kit.mjs';
+import { describeAssembly, kgText } from '../logic/kit.mjs';
+import { clock } from '../logic/rest.mjs';
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -35,18 +36,27 @@ export const fmtDate = (date, thisYear = new Date().getFullYear()) => {
 export const dayNum = (date) => Number(date.slice(8));
 
 export const fmtKg = (kg) => (kg === null ? '—' : `${kgText(kg)} кг`);
+// Слово длиннее 13 букв не помещается рядом с весом и выталкивало его за край:
+// в нём отмечены места переноса — «Концентри-рованные».
+export const breakable = (name) => name.replace(/[а-яё]{14,}/gi, (word) => word.replace(/([аеёиоуыэюя])(?=[бвгджзйклмнпрстфхцчшщ][аеёиоуыэюя])/g, '$1\u00AD'));
 // Чем и с каким весом: «одна гантель 25 кг», «две гантели по 15 кг»,
 // «штанга 32 кг» — сколько гантелей брать, видно везде, где назван вес.
 // «20 → 15 кг» — новый вес сначала на первых подходах, потом прежний (3.10).
-const GEAR = { barbell: 'штанга', pair: 'две гантели по', one: 'одна гантель' };
+const GEAR = { barbell: 'штанга', pair: 'две гантели по', one: 'одна гантель', body: 'вес тела' };
 export const gearText = (item) => GEAR[item.uses];
 export const kgsText = (kgs) => `${[...new Set(kgs)].map(kgText).join(' → ')} кг`;
-export const doseText = (item) => `${gearText(item)} ${kgsText(item.kgs)}`;
+export const doseText = (item) => (item.uses === 'body' ? gearText(item) : `${gearText(item)} ${kgsText(item.kgs)}`);
+// Что собрать на блок; блок только с весом тела — ничего.
+export const assemblyText = (assembly) => (assembly ? cap(describeAssembly(assembly)) : 'На полу, без гантелей');
+// Повторы, а у упражнений на время — «1:15».
+export const repsText = (exId, reps) => (EXERCISES[exId].timed ? clock(reps) : String(reps));
 // Блины под ногами (подъёмы на носки): их надо отложить, а не надеть.
 export const underfootText = (u) => `Под ноги — ${u.count} блина по ${kgText(u.kg)} кг, по одному под каждую стопу`;
-// «15 кг × 6, 10 × 12, 10 × 12» — как в журнале; пустое — прочерком.
+// «15 кг × 6, 10 × 12, 10 × 12» — как в журнале; пустое — прочерком. С весом
+// тела — только повторы или время: «12, 10, 9», «1:15, 1:10».
 export const fmtSets = (sets) => sets
-  .map((s, i) => `${s.kg === null ? '—' : kgText(s.kg)}${i === 0 && s.kg !== null ? ' кг' : ''} × ${s.reps ?? '—'}`)
+  .map((s, i) => (s.kg === 0 ? repsText(s.exercise, s.reps)
+    : `${s.kg === null ? '—' : kgText(s.kg)}${i === 0 && s.kg !== null ? ' кг' : ''} × ${s.reps ?? '—'}`))
   .join(', ');
 
 // Повторы на каждую ногу или на каждую сторону (выпады и икры — ноги).
@@ -55,7 +65,7 @@ export const perSideWord = (item) => (!item.perSide ? '' : EXERCISES[item.ex].zo
 export const deloadNote = (plan) => (plan?.deload
   ? h('p', { class: 'advice hold' }, 'Разгрузочная неделя: в каждом упражнении на подход меньше, новый вес не пробуется')
   : null);
-export const rangeText = (item) => `${item.sets} × ${item.range[0]}–${item.range[1]}${perSideWord(item)}`;
+export const rangeText = (item) => `${item.sets} × ${item.range.map((r) => repsText(item.ex, r)).join('–')}${perSideWord(item)}`;
 // «1 подход», «2 подхода», «5 подходов».
 export const setsWord = (n) => {
   const d = n % 10;

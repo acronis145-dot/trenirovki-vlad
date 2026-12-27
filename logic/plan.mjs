@@ -4,6 +4,7 @@
 
 import { DAYS, DELOAD_EVERY, EXERCISES, FIRST_WEEK, WEIGHTS_SINCE } from '../data/program.mjs';
 import { assemble, canHold, changeTo, describeAssembly, kgText, lightestKg, warmupFor, without } from './kit.mjs';
+import { clock } from './rest.mjs';
 import { daysBetween, weekStart } from './week.mjs';
 
 const workSets = (w, ex) => w.sets.filter((s) => s.exercise === ex && s.kg !== null && s.reps !== null);
@@ -24,10 +25,14 @@ const worstPain = (exerciseId, pain = {}) => Math.max(0, ...EXERCISES[exerciseId
 // первая тренировка после него легче.
 const BREAK_DAYS = 21;
 
+// С какого дня записи упражнения идут в расчёт (4.4): со смены программы
+// целиком, а у вернувшегося из архива — с его возвращения.
+const countsFrom = (ex) => EXERCISES[ex].since ?? WEIGHTS_SINCE;
+
 // Даты всех тренировок, где упражнение делалось, — и в разгрузку, и с болью:
 // перерыв они тоже прерывают. except — идущая сегодня тренировка.
 const seenDates = (store, ex, except) => store.workouts
-  .filter((w) => w.id !== except && w.status === 'done' && workSets(w, ex).length)
+  .filter((w) => w.id !== except && w.status === 'done' && w.date >= (EXERCISES[ex].since ?? '') && workSets(w, ex).length)
   .map((w) => w.date);
 
 // Был ли перед date перерыв. Самый первый раз — не перерыв: у нового
@@ -37,8 +42,7 @@ function afterBreak(dates, date) {
   return before.length > 0 && daysBetween(before.reduce((a, b) => (b > a ? b : a)), date) >= BREAK_DAYS;
 }
 
-// Подходы упражнения в последний раз с WEIGHTS_SINCE (4.4: когда программа
-// сменилась целиком, веса берутся из новой). except — идущая сегодня
+// Подходы упражнения в последний раз, не раньше countsFrom. except — идущая сегодня
 // тренировка: она не «прошлый раз». Не «прошлый раз» и тренировки, где
 // подходов или веса меньше нарочно: разгрузочная неделя (3.14), боль в зоне
 // упражнения от PAIN_LIGHTER и первая тренировка после перерыва (3.13) —
@@ -50,7 +54,7 @@ export function lastTime(store, ex, except = null, date = null) {
   const seen = seenDates(store, ex, except);
   let found = null;
   for (const w of store.workouts) {
-    if (w.id === except || w.status !== 'done' || w.date < WEIGHTS_SINCE || isDeload(w.date)) continue;
+    if (w.id === except || w.status !== 'done' || w.date < countsFrom(ex) || isDeload(w.date)) continue;
     if (date !== null && w.date > date) continue;
     if (worstPain(ex, w.pain) >= PAIN_LIGHTER || afterBreak(seen, w.date)) continue;
     const sets = workSets(w, ex);
@@ -93,6 +97,30 @@ function repsFor(kgs, last, item) {
   });
 }
 
+// Упражнение с весом тела (3.11): блинов не добавить, поэтому растут повторы
+// или время — в каждом подходе от своего прошлого раза. Дошёл до верхней
+// границы во всех подходах — меняется само упражнение (harder). Вид ответа —
+// как у progression.
+const TIME_STEP = 5;
+function bodyProgression(item, last) {
+  const { timed, harder } = EXERCISES[item.ex];
+  const [lo, hi] = item.reps;
+  const step = timed ? TIME_STEP : 1;
+  const show = (reps) => (timed ? clock(reps) : reps);
+  const each = (f) => Array.from({ length: item.sets }, (_, i) => f(i));
+  const before = (i) => (last.sets[i] ?? last.sets.at(-1)).reps;
+  const out = (reps, kind, text) => ({ kgs: each(() => 0), reps, advice: { kind, text }, range: item.reps, ranges: each(() => item.reps) });
+  if (!last) {
+    return out(each(() => lo), 'start', timed
+      ? `Первый раз: цель — ${show(lo)}. Тело ровное — держи и дольше`
+      : 'Первый раз: сделай, сколько выходит чисто, 2–3 повтора оставь в запасе');
+  }
+  if (last.sets.length >= item.sets && last.sets.every((s) => s.reps >= hi)) return out(each(() => hi), 'up', `Все подходы по ${show(hi)} — теперь труднее: ${harder}`);
+  return out(each((i) => Math.min(hi, (Math.floor(before(i) / step) + 1) * step)), 'reps', timed
+    ? `Добавляй по ${step} секунд: цель — ${show(hi)} в каждом подходе`
+    : `Добавляй по повтору: цель — ${hi} во всех подходах`);
+}
+
 // Двойная прогрессия, новый вес — по подходу (3.10, Р-23). → { kgs: [вес
 // каждого подхода], reps: [цель повторов каждого подхода], advice: { kind,
 // text } }. Подходы тяжёлым весом — первыми, остальные на 5 кг легче.
@@ -107,6 +135,7 @@ function repsFor(kgs, last, item) {
 // границы повторов каждого подхода, range — общие для упражнения: самого
 // лёгкого веса, у него граница не шире.
 export function progression(item, last) {
+  if (item.uses === 'body') return bodyProgression(item, last);
   const n = item.sets;
   const fill = (k, a, b) => Array.from({ length: n }, (_, i) => (i < k ? a : b));
   const ranged = (p) => ({ ...p, range: rangeAt(item, Math.min(...p.kgs)), ranges: p.kgs.map((kg) => rangeAt(item, kg)) });
@@ -152,6 +181,7 @@ export function progression(item, last) {
 // подходы самым лёгким весом обычного плана, не тяжелее прошлого раза.
 function deloadPlan(item, p, last) {
   const sets = Math.max(1, item.sets - 1);
+  if (item.uses === 'body') return { ...p, kgs: p.kgs.slice(0, sets), reps: p.reps.slice(0, sets), ranges: p.ranges.slice(0, sets) };
   const kg = Math.min(...p.kgs, last ? Math.max(...last.sets.map((s) => s.kg)) : Infinity);
   const kgs = Array.from({ length: sets }, () => kg);
   const same = p.kgs.every((x) => x === kg);
@@ -167,8 +197,13 @@ function deloadPlan(item, p, last) {
 // Первая тренировка после перерыва (3.13, Р-25): подходов столько же, сколько
 // в плане p (в разгрузку — уже на один меньше), все — на 30% легче самого
 // лёгкого веса плана, повторы от нижней границы. Легче не собрать — тем же
-// весом.
+// весом. С весом тела на 30% меньше повторов или времени.
 function breakPlan(item, p) {
+  if (item.uses === 'body') {
+    const step = EXERCISES[item.ex].timed ? TIME_STEP : 1;
+    const reps = p.reps.map((r) => Math.round((r * 0.7) / step) * step);
+    return { ...p, reps, advice: { kind: 'back', text: 'Перерыв 3 недели или больше: сегодня на треть меньше. В следующий раз — снова от того, что вышло до перерыва' } };
+  }
   const base = Math.min(...p.kgs);
   const kg = lighter(item.uses, base) ?? base;
   const range = rangeAt(item, kg);
@@ -267,12 +302,14 @@ function nextAssembly(state, layout, item, kg, later, plates) {
 // собрана }. warmup — разминка первого блока дня (3.9): после неё на ручках
 // раскладка warmup.to, от неё и считается смена. underfoot — блины под
 // ногами: на гантели блока они не идут. end — что собрано к концу блока. Не
-// собрать — problem.
+// собрать — problem. Блок с весом тела — без сборки: assembly — null.
 function blockPlan(items, first) {
+  const bare = items.map((it) => ({ ...it, change: null, split: null }));
+  if (items.every((it) => it.uses === 'body')) return { assembly: null, layout: null, underfoot: null, warmup: null, end: null, items: bare };
   const underfoot = items.map((it) => EXERCISES[it.ex].underfoot).find(Boolean) ?? null;
   const plates = without(underfoot);
   const start = { ...blockStart(items, plates), underfoot };
-  if (start.problem) return { ...start, warmup: null, end: null, items: items.map((it) => ({ ...it, change: null, split: null })) };
+  if (start.problem) return { ...start, warmup: null, end: null, items: bare };
   const warmup = first ? warmupFor(start.assembly, items[0].uses, items[0].kg, plates) : null;
   let state = start.assembly;
   let layout = warmup?.to ?? start.layout;
@@ -303,7 +340,7 @@ function blockPlan(items, first) {
 }
 
 // Собрано ли уже всё для сборки to: гантели нужных весов остались от
-// прошлого блока (end), менять нечего.
+// прошлого блока со сборкой (end), менять нечего.
 function alreadyBuilt(end, to) {
   if (!end?.dumbbells || !to?.dumbbells) return false;
   const left = [...end.dumbbells];
@@ -337,16 +374,17 @@ export function planDay(store, day, { date = null, pain = {}, except = null } = 
   }), bi === 0));
   return {
     title: d.title, name: d.name, deload,
-    blocks: blocks.map((b, i) => ({ ...b, ready: i > 0 && alreadyBuilt(blocks[i - 1].end, b.assembly) })),
+    blocks: blocks.map((b, i) => ({ ...b, ready: alreadyBuilt(blocks.slice(0, i).filter((x) => x.assembly).at(-1)?.end, b.assembly) })),
   };
 }
 
 // Когда заканчивать подход (3.7, 3.12): 2–3 повтора в запасе — на повторе,
 // который пошёл заметно медленнее; в наклоне — и как только спина начинает
-// круглиться. Последний подход там, где у упражнения есть lastSet, — почти
+// круглиться; на время — когда тело перестало быть ровным. Последний подход там, где у упражнения есть lastSet, — почти
 // до отказа или до отказа.
 export function stopRule(exerciseId, isLast) {
   const e = EXERCISES[exerciseId];
+  if (e.timed) return 'Закончи, как только таз провис или поднялся: дальше вес держит поясница';
   if (isLast && e.lastSet === 'failure') return 'Последний подход можно до отказа — без рывков и раскачки';
   if (isLast && e.lastSet === 'near') return 'Последний подход — почти до отказа: 0–1 в запасе, без рывков и раскачки';
   return `Закончи подход на повторе, который пошёл заметно медленнее${e.hinge ? ', или как только спина начинает круглиться' : ''}: 2–3 в запасе`;

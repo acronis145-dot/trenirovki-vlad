@@ -3,22 +3,27 @@
 
 import { EXERCISES, MUSCLES } from '../data/program.mjs';
 import { PICTURES, CREDITS } from '../data/pictures.mjs';
-import { h, topbar } from './dom.mjs';
+import { cap, h, topbar } from './dom.mjs';
 
-// Начало и конец движения рядом на светлой подложке (рисунки чёрные на
-// белом — сами картинки не меняем). compact — маленькая, на экране подхода:
+// Что на картинках: у движения — начало и конец, у планки движения нет — там
+// верное положение и ошибка.
+const shows = (ex) => (ex.timed ? ['верно', 'ошибка'] : ['начало', 'конец']);
+
+// Две картинки рядом на светлой подложке (рисунки чёрные на белом — сами
+// картинки не меняем). compact — маленькая, на экране подхода:
 // нажатие открывает карточку.
 export function exercisePicture(id, { compact = false, href = null } = {}) {
   const p = PICTURES[id];
   if (!p) return null;
-  const name = EXERCISES[id].name;
+  const { name } = EXERCISES[id];
+  const [first, second] = shows(EXERCISES[id]);
   const imgs = h('div', { class: 'pic-pair' }, p.files.map((src, i) => h('img', {
-    src, alt: `${name}: ${i === 0 ? 'начало' : 'конец'} движения`, loading: 'lazy', decoding: 'async',
+    src, alt: `${name}: ${i === 0 ? first : second}`, loading: 'lazy', decoding: 'async',
   })));
   if (compact) return h('a', { class: 'pic compact', href, 'aria-label': `${name} — как делать` }, imgs);
   const credit = CREDITS[p.credit];
   return h('figure', { class: 'pic' }, imgs,
-    h('figcaption', {}, h('span', {}, 'Начало → конец'),
+    h('figcaption', {}, h('span', {}, `${cap(first)} → ${second}`),
       credit.url ? h('a', { href: credit.url, target: '_blank', rel: 'noopener' }, credit.text) : h('span', {}, credit.text)));
 }
 

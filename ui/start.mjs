@@ -5,11 +5,10 @@ import { DAYS, EXERCISES, VERSION } from '../data/program.mjs';
 import { planDay } from '../logic/plan.mjs';
 import { activeWorkout, openWorkouts, skipDay, workoutsOn } from '../logic/records.mjs';
 import { lastBackupDate } from '../logic/storage.mjs';
-import { describeAssembly } from '../logic/kit.mjs';
 import { addDays, dayOf, todayLocal, weekDates } from '../logic/week.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
 import { reopenButton } from './workout.mjs';
-import { h, cap, fmtDate, dayNum, doseText, rangeText, underfootText, deloadNote } from './dom.mjs';
+import { h, assemblyText, fmtDate, dayNum, doseText, rangeText, underfootText, deloadNote } from './dom.mjs';
 
 // Состояние дня по записям: идёт, сделан, пропущен или ничего.
 function statusOf(date) {
@@ -58,7 +57,7 @@ function skipBlock(date) {
 function plannedBlocks(key, date) {
   const plan = planDay(state.store, key, { date });
   return [deloadNote(plan), plan.blocks.map((b) => h('div', { class: 'card kit' },
-    b.problem ? h('p', { class: 'banner' }, b.problem) : h('b', {}, cap(describeAssembly(b.assembly))),
+    b.problem ? h('p', { class: 'banner' }, b.problem) : h('b', {}, assemblyText(b.assembly)),
     b.underfoot ? h('p', { class: 'muted small' }, underfootText(b.underfoot)) : null,
     h('ul', { class: 'plain-list' }, b.items.map((it) => h('li', {}, `${EXERCISES[it.ex].name} — ${rangeText(it)} · ${doseText(it)}`)))))];
 }

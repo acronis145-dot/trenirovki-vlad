@@ -118,13 +118,16 @@ export function assemble(assembly, plates = PLATES) {
 }
 
 // Чем делается упражнение (uses: barbell — штанга, pair — обе гантели, one —
-// одна гантель) и собирается ли для него такой вес.
-export const canHold = (uses, kg) => assemble(
+// одна гантель, body — вес тела, блинов нет) и собирается ли для него такой
+// вес.
+export const canHold = (uses, kg) => (uses === 'body' ? kg === 0 : assemble(
   uses === 'barbell' ? { barbell: kg } : { dumbbells: uses === 'pair' ? [kg, kg] : [kg] },
-).ok;
+).ok);
 
-// Самый лёгкий вес: пустая штанга или гантель с парой блинов по 2,5 кг.
-export const lightestKg = (uses) => (uses === 'barbell' ? BARBELL_BASE_KG : 5);
+// Самый лёгкий вес: пустая штанга, гантель с парой блинов по 2,5 кг или вес
+// тела без добавки.
+const LIGHTEST = { barbell: BARBELL_BASE_KG, pair: 5, one: 5, body: 0 };
+export const lightestKg = (uses) => LIGHTEST[uses];
 
 // Можно ли перейти от сборки from к сборке to, только добавляя блины (ничего
 // не снимая): тогда это продолжение той же сборки, а не пересборка (3.9).

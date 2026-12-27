@@ -11,8 +11,9 @@ import { dayOf, todayLocal } from '../logic/week.mjs';
 import { restLeft, clock, activeMinutes } from '../logic/rest.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
 import { exercisePicture } from './card.mjs';
+import { clearWatch, justPressed, manualWatch, startButton, stopButton, stoppedAt, watchFace, watchNow } from './stopwatch.mjs';
 import { PICTURES } from '../data/pictures.mjs';
-import { h, go, cap, topbar, deloadNote, gearText, kgsText, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, changeText, rangeText, underfootText, perSideWord, setsWord } from './dom.mjs';
+import { h, go, topbar, assemblyText, breakable, repsText, deloadNote, gearText, kgsText, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, changeText, rangeText, underfootText, perSideWord, setsWord } from './dom.mjs';
 
 const setsOf = (w, ex) => (w ? w.sets.filter((s) => s.exercise === ex) : []);
 
@@ -143,8 +144,10 @@ function exerciseRow(it, w) {
   const pic = PICTURES[it.ex];
   return h('a', { class: `exercise${complete ? ' complete' : done ? ' started' : ''}`, href: `#/w/${w.id}/${it.ex}` },
     pic ? h('img', { class: 'thumb', src: pic.files[1], alt: '', loading: 'lazy', decoding: 'async' }) : null,
-    h('span', { class: 'name' }, EXERCISES[it.ex].name),
-    h('span', { class: 'dose' }, h('span', {}, gearText(it)), h('b', {}, kgsText(done ? [today.at(-1).kg] : it.kgs)), h('span', {}, rangeText(it))),
+    h('span', { class: 'name' }, breakable(EXERCISES[it.ex].name)),
+    h('span', { class: 'dose' }, h('span', {}, gearText(it)), it.uses === 'body'
+      ? [h('b', {}, it.range.map((r) => repsText(it.ex, r)).join('–')), h('span', {}, `${it.sets} ${setsWord(it.sets)}`)]
+      : [h('b', {}, kgsText(done ? [today.at(-1).kg] : it.kgs)), h('span', {}, rangeText(it))]),
     h('span', { class: 'status' }, note));
 }
 
@@ -154,11 +157,13 @@ function exerciseRow(it, w) {
 // подходах — какие сменить после них (3.10). Пересборка — только переход
 // между штангой и гантелями; между гантелями — смена блинов (3.2).
 const JOINTS = 'Разминка: 5 минут — суставы и лёгкие движения.';
+// prev — последний блок с весом перед этим.
 function blockCard(b, i, w, prev) {
   const first = b.items[0];
   const warm = i === 0 && setsOf(w, first.ex).length === 0;
   let kit;
   if (b.problem) kit = h('p', { class: 'banner' }, b.problem);
+  else if (!b.assembly) kit = h('b', {}, assemblyText(null));
   else if (warm && b.warmup) {
     kit = [
       h('b', {}, `Сначала ${describeAssembly(b.warmup.assembly)}`),
@@ -166,12 +171,12 @@ function blockCard(b, i, w, prev) {
       h('p', { class: 'warm' }, `${JOINTS} Потом 10 лёгких повторов: «${EXERCISES[first.ex].name}». Потом ${addText(b.warmup.add)} — получится ${describeAssembly(b.assembly)}.`),
     ];
   } else {
-    kit = [h('b', {}, cap(describeAssembly(b.assembly))), h('p', { class: 'muted small' }, b.ready ? 'уже собрано' : layoutText(b.warmup?.to ?? b.layout)),
+    kit = [h('b', {}, assemblyText(b.assembly)), h('p', { class: 'muted small' }, b.ready ? 'уже собрано' : layoutText(b.warmup?.to ?? b.layout)),
       b.underfoot ? h('p', { class: 'warm' }, `Вторую гантель разбери. ${underfootText(b.underfoot)}.`) : null,
       warm ? h('p', { class: 'warm' }, JOINTS) : null];
   }
   const kindOf = (blk) => (blk.assembly && 'barbell' in blk.assembly ? 'barbell' : 'dumbbells');
-  const label = i === 0 ? 'Собери' : kindOf(b) !== kindOf(prev) ? 'Пересборка' : b.ready && !b.underfoot ? 'Возьми' : 'Смени блины';
+  const label = !b.assembly ? 'Без веса' : !prev ? 'Собери' : kindOf(b) !== kindOf(prev) ? 'Пересборка' : b.ready && !b.underfoot ? 'Возьми' : 'Смени блины';
   return h('section', { class: 'card kit' },
     h('span', { class: 'eyebrow' }, label),
     kit,
@@ -243,7 +248,7 @@ export function workoutScreen(id) {
     w.date !== todayLocal() ? h('p', { class: 'muted' }, `День программы: ${fmtDate(w.date).toLowerCase()}`) : null,
     deloadNote(plan),
     restStrip(),
-    plan.blocks.map((b, i) => blockCard(b, i, w, plan.blocks[i - 1])),
+    plan.blocks.map((b, i) => blockCard(b, i, w, plan.blocks.slice(0, i).findLast((x) => x.assembly))),
     finishSection(w),
   ];
 }
@@ -253,6 +258,16 @@ export function workoutScreen(id) {
 // подход.
 let draft = null;
 const UNIT = { barbell: 'кг — вся штанга', pair: 'кг — каждая из двух гантелей', one: 'кг — нужна одна гантель' };
+
+// Подход на время идёт: только секундомер, правило остановки и «Стоп».
+const holdScreen = (w, it, n, key, goal) => [
+  topbar(null, `#/w/${w.id}`, elapsedText(w)),
+  h('h1', {}, EXERCISES[it.ex].name),
+  h('p', { class: 'muted' }, `Подход ${n + 1}${n < it.sets ? ` из ${it.sets}` : ''}`),
+  watchFace(key, goal, it.range[1]),
+  h('p', { class: 'small' }, stopRule(it.ex, n === it.sets - 1)),
+  h('div', { class: 'action-bar' }, stopButton(key)),
+];
 const validSet = (it, d) => d.kg !== null && canHold(it.uses, d.kg) && Number.isInteger(d.reps) && d.reps >= 1;
 
 export function setScreen(id, exId) {
@@ -265,21 +280,34 @@ export function setScreen(id, exId) {
   const done = setsOf(w, exId);
   const n = done.length;
   const key = `${w.id}:${exId}:${n}`;
+  const complete = n >= it.sets;
+  // Упражнение на время: пока секундомер не остановлен, записывать нечего.
+  const { timed } = EXERCISES[exId];
+  const goal = it.reps[n] ?? it.reps.at(-1);
+  const watch = timed ? watchNow(key) : null;
+  if (watch?.phase === 'ready' || watch?.phase === 'run') return holdScreen(w, it, n, key, goal);
+  const waiting = watch?.phase === 'idle';
+  const measured = watch?.phase === 'stopped';
   // Как прошлый подход сегодня; в первом и там, где по плану меняется вес
   // (новый вес — только на первых подходах, 3.10), — вес и повторы из плана.
   const prev = done.at(-1);
   const fresh = !prev || (n < it.sets && it.kgs[n] !== it.kgs[n - 1]);
-  if (draft?.key !== key) draft = fresh ? { key, kg: it.kgs[n], reps: it.reps[n] } : { key, kg: prev.kg, reps: prev.reps };
-  const complete = n >= it.sets;
+  const draftKey = measured ? `${key}:${stoppedAt(key)}` : key;
+  if (draft?.key !== draftKey) {
+    draft = { key: draftKey, ...(fresh ? { kg: it.kgs[n], reps: it.reps[n] } : { kg: prev.kg, reps: prev.reps }), ...(measured ? { reps: watch.seconds } : {}) };
+  }
   const splitNow = it.split && n === it.split.after;
   const warning = h('p', { class: 'banner', hidden: draft.kg === null || canHold(it.uses, draft.kg) }, 'Такой вес из набора не собрать');
 
   const doneButton = h('button', {
     class: complete ? 'secondary' : 'primary', type: 'button', disabled: !validSet(it, draft),
     onclick: () => {
+      if (timed && justPressed(stoppedAt(key))) return;
       const set = { exercise: exId, kg: draft.kg, reps: draft.reps, at: new Date().toISOString() };
       if (!apply((s) => recordSet(s, w.id, set))) return;
-      setRest(Date.now() + it.rest * 1000);
+      // После секундомера отдых идёт со «Стоп», а не с записи.
+      setRest((stoppedAt(key) ?? Date.now()) + it.rest * 1000);
+      if (timed) clearWatch();
       if (n + 1 >= it.sets) go(list);
       else refresh();
     },
@@ -300,7 +328,7 @@ export function setScreen(id, exId) {
     exercisePicture(exId, { compact: true, href: `#/x/${exId}` }),
     h('p', { class: 'muted' }, complete
       ? (it.sets === 1 ? 'Подход по программе сделан' : `Все ${it.sets} ${setsWord(it.sets)} по программе сделаны`)
-      : `Подход ${n + 1} из ${it.sets} · цель ${it.ranges[n][0]}–${it.ranges[n][1]} повторов${perSideWord(it)}`),
+      : `${measured ? `Получилось ${repsText(exId, watch.seconds)}` : `Подход ${n + 1} из ${it.sets}`} · цель ${timed ? repsText(exId, goal) : `${it.ranges[n][0]}–${it.ranges[n][1]} повторов${perSideWord(it)}`}`),
     it.change && n === 0 ? h('p', { class: 'advice swap' }, `Сначала смени блины: ${changeText(it.change)}`) : null,
     // Где по плану меняется вес, совет заменён тем, что сделать сейчас: так
     // вес и повторы остаются на экране без прокрутки.
@@ -309,21 +337,27 @@ export function setScreen(id, exId) {
       : `Дальше — гантель ${fmtKg(it.split.kg)}: она уже собрана`) : null,
     it.pain ? h('p', { class: `advice ${it.pain.kind}` }, it.pain.text) : null,
     splitNow ? null : h('p', { class: `advice ${it.advice.kind}` }, it.advice.text),
-    h('div', { class: 'card steppers' },
-      stepper('Вес', UNIT[it.uses], draft.kg,
+    waiting ? null : h('div', { class: 'card steppers' },
+      it.uses === 'body' ? null : stepper('Вес', UNIT[it.uses], draft.kg,
         { step: 5, min: lightestKg(it.uses), decimal: true, onchange: update('kg') }),
-      stepper('Повторы', `повторов${perSideWord(it)}`, draft.reps, { step: 1, min: 1, decimal: false, onchange: update('reps') }),
+      timed
+        ? stepper('Время', 'секунд — можно поправить', draft.reps, { step: 5, min: 1, decimal: false, onchange: update('reps') })
+        : stepper('Повторы', `повторов${perSideWord(it)}`, draft.reps, { step: 1, min: 1, decimal: false, onchange: update('reps') }),
       warning),
-    complete ? null : h('p', { class: 'small' }, stopRule(exId, n === it.sets - 1)),
+    complete || measured ? null : h('p', { class: 'small' }, stopRule(exId, n === it.sets - 1)),
     h('p', { class: 'muted small' }, it.last ? `Прошлый раз, ${fmtDate(it.last.date).toLowerCase()}: ${fmtSets(it.last.sets)}` : 'В этой программе ещё не делал'),
     n ? h('p', { class: 'small' }, `Сегодня: ${fmtSets(done)}`) : null,
     h('a', { class: 'link-button', href: `#/x/${exId}` }, 'Как делать'),
+    waiting ? h('button', { class: 'link-button', type: 'button', onclick: () => { manualWatch(key, goal); refresh(); } }, 'Ввести время без секундомера') : null,
+    // Не в нижней панели: там второе нажатие на «Стоп» стёрло бы время.
+    measured ? startButton(key, 'Заново', 'link-button') : null,
     // Таймер — в нижней панели: в середине экрана он уходил под неё, за край.
     h('div', { class: 'action-bar' },
       restStrip(),
       undoLine(w),
       complete ? h('a', { class: 'primary', href: list }, 'К списку упражнений') : null,
-      doneButton),
+      waiting ? null : doneButton,
+      waiting ? startButton(key, complete ? 'Ещё подход' : 'Старт', complete ? 'secondary' : 'primary') : null),
   ];
 }
 

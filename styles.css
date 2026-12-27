@@ -143,11 +143,11 @@ a { color: var(--accent); }
 .exercise.started { border-left-color: var(--accent); }
 .exercise.complete { opacity: 0.65; }
 .exercise.complete .status { color: var(--up); }
-.exercise:has(.thumb) { grid-template-columns: 56px 1fr auto; }
+.exercise:has(.thumb) { grid-template-columns: 56px minmax(0, 1fr) auto; }
 .exercise .thumb { grid-row: 1 / span 2; width: 56px; height: 56px; object-fit: contain; background: #ffffff; border-radius: 10px; padding: 3px; }
 .exercise .name { font-weight: 700; }
-.exercise .dose { grid-row: 1 / span 2; grid-column: -2; text-align: right; }
-.exercise .dose b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.exercise .dose { grid-row: 1 / span 2; grid-column: -2; max-width: 112px; text-align: right; }
+.exercise .dose b { display: block; white-space: nowrap; font-size: 22px; font-variant-numeric: tabular-nums; }
 .exercise .dose span { font-size: 14px; color: var(--muted); }
 .exercise .status { grid-column: -3; font-size: 14px; color: var(--muted); }
 .plain-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
@@ -180,6 +180,23 @@ a { color: var(--accent); }
   min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px;
   background: var(--surface-2); color: var(--accent); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer;
 }
+
+/* Секундомер: телефон лежит на полу, цифры видны с вытянутой руки */
+.watch {
+  display: grid; justify-items: center; gap: 10px; margin: auto 0;
+  background: var(--surface); border-radius: var(--radius); padding: 28px 16px;
+}
+.watch p { margin: 0; text-align: center; }
+.watch-label { font-size: 20px; font-weight: 700; min-height: 2.6em; display: grid; align-items: center; }
+.watch-clock { font-size: 112px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.watch-goal { font-size: 19px; }
+.watch-bar { width: 100%; height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.watch-bar i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
+.watch.ready .watch-clock { color: var(--today); }
+.watch.reached { background: #16352a; }
+.watch.reached .watch-clock, .watch.reached .watch-label { color: var(--up); }
+.watch.reached .watch-bar i { background: var(--up); }
+.watch-stop { min-height: 132px; font-size: 32px; }
 
 /* Отмена последнего подхода */
 .undo {

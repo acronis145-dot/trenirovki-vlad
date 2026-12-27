@@ -42,12 +42,16 @@ export const counts = (store) => ({
 
 const pick = (obj, field) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, field ? v[field] : v]));
 
+// Столбец «Повторы» в таблице один, а у упражнений на время там секунды —
+// видно по названию.
+const exerciseNames = Object.fromEntries(Object.entries(EXERCISES).map(([k, ex]) => [k, ex.timed ? `${ex.name}, секунды` : ex.name]));
+
 // Что уходит в таблицу: записи в формате файла копии и русские названия
 // для листов «Тренировки» и «Подходы».
 export const payload = (store, today) => JSON.stringify({
   kind: 'dnevnik',
   store: settled(store, today),
-  labels: { exercises: pick(EXERCISES, 'name'), days: pick(DAYS, 'name'), zones: pick(ZONES) },
+  labels: { exercises: exerciseNames, days: pick(DAYS, 'name'), zones: pick(ZONES) },
 });
 
 // Что отправлено в последний раз: { url, sent: { workouts, sets }, at } или
