@@ -13,7 +13,7 @@ import { state, apply, phone, refresh } from './state.mjs';
 import { exercisePicture } from './card.mjs';
 import { clearWatch, justPressed, manualWatch, startButton, stopButton, stoppedAt, watchFace, watchNow } from './stopwatch.mjs';
 import { PICTURES } from '../data/pictures.mjs';
-import { h, go, topbar, assemblyText, breakable, repsText, deloadNote, gearText, kgsText, fmtKg, fmtSets, fmtDate, parseNum, layoutText, addText, changeText, rangeText, underfootText, perSideWord, setsWord } from './dom.mjs';
+import { h, go, topbar, assemblyText, breakable, repsText, deloadNote, gearText, kgsText, fmtKg, fmtSets, fmtDate, layoutText, changeText, rangeText, underfootText, perSideWord, setsWord, stepper } from './dom.mjs';
 
 const setsOf = (w, ex) => (w ? w.sets.filter((s) => s.exercise === ex) : []);
 
@@ -73,20 +73,6 @@ const setTimes = (w) => w.sets.map((s) => Date.parse(s.at)).filter(Number.isFini
 function elapsedText(w) {
   const t = setTimes(w);
   return t.length ? `${activeMinutes([...t, Date.now()])} мин` : null;
-}
-
-// Число крупно с кнопками «−» и «+»; ввод с клавиатуры тоже работает.
-function stepper(label, unit, value, { step, min, max = Infinity, decimal, onchange }) {
-  const input = h('input', {
-    class: 'big-value', type: 'text', inputmode: decimal ? 'decimal' : 'numeric',
-    value: value === null ? '' : String(value).replace('.', ','), 'aria-label': label, autocomplete: 'off', placeholder: '—',
-    oninput: (ev) => onchange(parseNum(ev.target.value), false),
-  });
-  const shift = (d) => onchange(Math.min(max, Math.max(min, (value ?? min) + d)), true);
-  return h('div', { class: decimal ? 'stepper' : 'stepper reps' },
-    h('button', { class: 'step-button', type: 'button', 'aria-label': `${label}: меньше`, onclick: () => shift(-step) }, '−'),
-    h('label', { class: 'stepper-mid' }, input, h('span', { class: 'unit' }, unit)),
-    h('button', { class: 'step-button', type: 'button', 'aria-label': `${label}: больше`, onclick: () => shift(step) }, '+'));
 }
 
 // --- Оценка боли перед тренировкой (3.13) -----------------------------------
@@ -168,15 +154,15 @@ function blockCard(b, i, w, prev) {
     kit = [
       h('b', {}, `Сначала ${describeAssembly(b.warmup.assembly)}`),
       h('p', { class: 'muted small' }, layoutText(b.warmup.from)),
-      h('p', { class: 'warm' }, `${JOINTS} Потом 10 лёгких повторов: «${EXERCISES[first.ex].name}». Потом ${addText(b.warmup.add)} — получится ${describeAssembly(b.assembly)}.`),
+      h('p', { class: 'warm' }, `${JOINTS} Потом 10 лёгких повторов: «${EXERCISES[first.ex].name}». Потом смени блины: ${changeText(b.warmup)}.`),
     ];
   } else {
     kit = [h('b', {}, assemblyText(b.assembly)), h('p', { class: 'muted small' }, b.ready ? 'уже собрано' : layoutText(b.warmup?.to ?? b.layout)),
-      b.underfoot ? h('p', { class: 'warm' }, `Вторую гантель разбери. ${underfootText(b.underfoot)}.`) : null,
+      b.underfoot ? h('p', { class: 'warm' }, `${underfootText(b.underfoot)}.`) : null,
       warm ? h('p', { class: 'warm' }, JOINTS) : null];
   }
   const kindOf = (blk) => (blk.assembly && 'barbell' in blk.assembly ? 'barbell' : 'dumbbells');
-  const label = !b.assembly ? 'Без веса' : !prev ? 'Собери' : kindOf(b) !== kindOf(prev) ? 'Пересборка' : b.ready && !b.underfoot ? 'Возьми' : 'Смени блины';
+  const label = !b.assembly ? 'Без веса' : !prev ? 'Собери' : kindOf(b) !== kindOf(prev) ? 'Пересборка' : b.ready ? 'Возьми' : 'Смени блины';
   return h('section', { class: 'card kit' },
     h('span', { class: 'eyebrow' }, label),
     kit,
@@ -268,6 +254,8 @@ const holdScreen = (w, it, n, key, goal) => [
   h('p', { class: 'small' }, stopRule(it.ex, n === it.sets - 1)),
   h('div', { class: 'action-bar' }, stopButton(key)),
 ];
+// Любой вес из набора — и тот, для которого не хватило бы блинов под ноги:
+// записывается то, что сделано.
 const validSet = (it, d) => d.kg !== null && canHold(it.uses, d.kg) && Number.isInteger(d.reps) && d.reps >= 1;
 
 export function setScreen(id, exId) {
@@ -346,7 +334,7 @@ export function setScreen(id, exId) {
         : stepper('Повторы', `повторов${perSideWord(it)}`, draft.reps, { step: 1, min: 1, decimal: false, onchange: update('reps') }),
       warning),
     complete || measured ? null : h('p', { class: 'small' }, stopRule(exId, n === it.sets - 1)),
-    h('p', { class: 'muted small' }, it.last ? `Прошлый раз, ${fmtDate(it.last.date).toLowerCase()}: ${fmtSets(it.last.sets)}` : 'В этой программе ещё не делал'),
+    h('p', { class: 'muted small' }, it.last ? `Прошлый раз, ${fmtDate(it.last.date).toLowerCase()}: ${fmtSets(it.last.sets)}` : it.onlyLight ? 'Прошлый раз был с болью, в разгрузку или после перерыва — в расчёт не идёт' : 'В этой программе ещё не делал'),
     n ? h('p', { class: 'small' }, `Сегодня: ${fmtSets(done)}`) : null,
     h('a', { class: 'link-button', href: `#/x/${exId}` }, 'Как делать'),
     waiting ? h('button', { class: 'link-button', type: 'button', onclick: () => { manualWatch(key, goal); refresh(); } }, 'Ввести время без секундомера') : null,

@@ -102,6 +102,6 @@ export function startScreen(date) {
     h('h1', {}, d.rest ? `${fmtDate(sel)} — отдых` : `${fmtDate(sel)}: ${d.title.toLowerCase()}`),
     d.rest ? h('p', { class: 'muted' }, d.note) : plannedBlocks(key, sel),
     d.rest ? null : h('div', { class: 'action-bar' }, dayActions(sel, today, st)),
-    h('div', { class: 'links' }, h('a', { href: '#/history' }, 'История'), h('a', { href: '#/backup' }, 'Копия записей')),
+    h('div', { class: 'links' }, h('a', { href: '#/history' }, 'История'), h('a', { href: '#/backup' }, 'Копия записей'), h('a', { href: '#/kit' }, 'Мои блины'), h('a', { href: '#/help' }, 'Если что-то случилось')),
   ];
 }

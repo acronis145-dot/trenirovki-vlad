@@ -39,7 +39,7 @@ async function giveFile(name, text) {
 let restore = null; // { name, incoming } | { error }
 
 function pickFile() {
-  const input = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+  const input = h('input', { type: 'file', accept: '.json,application/json,.csv,text/csv', hidden: true });
   input.addEventListener('change', async () => {
     const file = input.files?.[0];
     input.remove();
@@ -145,7 +145,8 @@ export function backupScreen() {
     status,
     cloudSection(),
     h('span', { class: 'eyebrow' }, 'Новый телефон, пропали записи или перенос журнала'),
-    h('p', { class: 'muted small' }, 'Выбери файл копии — записи из него добавятся к тем, что в телефоне.'),
+    h('p', { class: 'muted small' }, 'Выбери файл копии — из приложения или скачанный из Google-таблицы лист «Копия». Записи из него добавятся к тем, что в телефоне.'),
+    h('a', { class: 'link-button', href: '#/help/phone' }, 'Как взять файл из таблицы'),
     restoreBlock(),
     versionLine(),
     // Пока решается восстановление, вторая крупная кнопка только мешает.

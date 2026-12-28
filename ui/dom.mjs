@@ -82,6 +82,20 @@ export function parseNum(text) {
   return Number.isFinite(n) ? n : null;
 }
 
+// Число крупно с кнопками «−» и «+»; ввод с клавиатуры тоже работает.
+export function stepper(label, unit, value, { step, min, max = Infinity, decimal, onchange }) {
+  const input = h('input', {
+    class: 'big-value', type: 'text', inputmode: decimal ? 'decimal' : 'numeric',
+    value: value === null ? '' : String(value).replace('.', ','), 'aria-label': label, autocomplete: 'off', placeholder: '—',
+    oninput: (ev) => onchange(parseNum(ev.target.value), false),
+  });
+  const shift = (d) => onchange(Math.min(max, Math.max(min, (value ?? min) + d)), true);
+  return h('div', { class: decimal ? 'stepper' : 'stepper reps' },
+    h('button', { class: 'step-button', type: 'button', 'aria-label': `${label}: меньше`, onclick: () => shift(-step) }, '−'),
+    h('label', { class: 'stepper-mid' }, input, h('span', { class: 'unit' }, unit)),
+    h('button', { class: 'step-button', type: 'button', 'aria-label': `${label}: больше`, onclick: () => shift(step) }, '+'));
+}
+
 // back — адрес экрана или функция («туда, откуда пришёл»).
 export function topbar(title, back, extra = null) {
   const onclick = typeof back === 'function' ? back : () => go(back);
@@ -103,8 +117,8 @@ export function layoutText(layout) {
   return layout.map((l) => `гантель ${kgText(l.kg)} кг: на каждую сторону ${sideText(l.perSide) || 'ничего'}`).join('; ');
 }
 
-// Смена блинов перед упражнением (kit.changeTo): «гантель 20 → 15 кг — с
-// каждой стороны сними 5 и надень 2,5».
+// Смена блинов — после разминки (kit.warmupFor) или перед упражнением
+// (kit.changeTo): «гантель 20 → 15 кг — с каждой стороны сними 5 и надень 2,5».
 const moveText = (c) => [c.remove.length ? `сними ${sideText(c.remove)}` : null, c.add.length ? `надень ${sideText(c.add)}` : null]
   .filter(Boolean).join(' и ');
 export function changeText(change) {
@@ -115,13 +129,4 @@ export function changeText(change) {
   if (cs[0].kind === 'barbell') return one(cs[0], 'штанга');
   if (cs.length === 2 && cs[0].from === cs[1].from && cs[0].kg === cs[1].kg && moveText(cs[0]) === moveText(cs[1])) return one(cs[0], 'обе гантели');
   return cs.map((c) => one(c, c.from === null ? 'вторая гантель' : 'гантель')).join('; ');
-}
-
-// Что добавить после разминки: только ручки, которые растут.
-export function addText(add) {
-  const grow = add.filter((l) => l.perSide.length);
-  // Штанга или одна гантель — ручка одна, «каждой гантели» не нужно.
-  if (add.length === 1) return `добавь на каждую сторону ${sideText(add[0].perSide)}`;
-  if (grow.length === add.length && sameSides(add)) return `добавь на каждую сторону каждой гантели ${sideText(add[0].perSide)}`;
-  return grow.map((l) => `на гантель, которая станет ${kgText(l.kg)} кг, добавь на каждую сторону ${sideText(l.perSide)}`).join('; ');
 }

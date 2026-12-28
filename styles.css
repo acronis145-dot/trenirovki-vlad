@@ -119,7 +119,7 @@ a { color: var(--accent); }
   min-height: var(--tap); border: 0; background: none; color: var(--accent);
   font: inherit; padding: 0; cursor: pointer; text-align: left; align-self: flex-start;
 }
-.links { display: flex; gap: 20px; flex-wrap: wrap; }
+.links { display: flex; gap: 0 20px; flex-wrap: wrap; }
 .links a { min-height: var(--tap); display: inline-flex; align-items: center; }
 .weeknav { justify-content: space-between; flex-wrap: nowrap; gap: 8px; }
 
@@ -151,6 +151,8 @@ a { color: var(--accent); }
 .exercise .dose span { font-size: 14px; color: var(--muted); }
 .exercise .status { grid-column: -3; font-size: 14px; color: var(--muted); }
 .plain-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+/* Шаги «Если что-то случилось»; длинный адрес переносится, а не вылезает */
+.help-steps { padding-left: 24px; gap: 12px; overflow-wrap: anywhere; }
 
 /* Картинка упражнения: начало и конец на светлой подложке (рисунки чёрные
    на белом — сами картинки не меняем) */
@@ -243,11 +245,13 @@ textarea { min-height: 88px; }
 
 /* История и итог: пары «название — значение» */
 .pairs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.pairs li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pairs li { display: flex; justify-content: space-between; align-items: baseline; gap: 0 12px; flex-wrap: wrap; }
 .pairs li > :last-child { font-variant-numeric: tabular-nums; }
+.pairs .link-button { align-self: baseline; }
 /* Подходы по упражнениям: название, под ним подходы */
 .sets-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .sets-list li { display: grid; gap: 0; }
+.card.pairs, .card.sets-list { padding: 16px; }
 .sets-list li > :first-child { color: var(--muted); font-size: 15px; }
 .sets-list li > :last-child { font-variant-numeric: tabular-nums; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

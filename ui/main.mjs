@@ -1,7 +1,8 @@
 // Вход в приложение: выбор экрана по адресу (#/…), запуск.
 // Экраны: start.mjs (неделя и день), workout.mjs (боль, тренировка, подход,
 // итог), card.mjs (как делать), history.mjs (история), backup.mjs (копия
-// записей), cloud.mjs (копия в Google-таблицу). Записи — state.mjs.
+// записей), cloud.mjs (копия в Google-таблицу), kit.mjs (мои блины), help.mjs
+// (если что-то случилось). Записи — state.mjs.
 
 import { keeper, state, setRerender } from './state.mjs';
 import { h, topbar } from './dom.mjs';
@@ -11,6 +12,8 @@ import { cardScreen } from './card.mjs';
 import { historyScreen } from './history.mjs';
 import { backupScreen, brokenScreen } from './backup.mjs';
 import { syncIfNeeded } from './cloud.mjs';
+import { kitScreen, loadKit } from './kit.mjs';
+import { helpScreen } from './help.mjs';
 
 const app = document.getElementById('app');
 
@@ -44,6 +47,8 @@ function render(scroll = true) {
     done: () => summaryScreen(arg),
     history: historyScreen,
     backup: backupScreen,
+    kit: kitScreen,
+    help: () => helpScreen(arg),
   };
   const view = keeper.ok ? (views[screen] ?? notFound) : brokenScreen;
   app.replaceChildren(...[saveErrorBanner(), view() ?? notFound()].flat(3).filter(Boolean));
@@ -53,6 +58,7 @@ function render(scroll = true) {
   syncIfNeeded();
 }
 
+loadKit();
 setRerender(() => render(false));
 addEventListener('hashchange', () => render());
 addEventListener('online', () => syncIfNeeded(true));
