@@ -1,9 +1,10 @@
-// Секундомер на экране подхода (Р-31): «Старт» → пять секунд лечь → время
-// вперёд → «Стоп». Телефон лежит на полу перед глазами, поэтому во время
-// подхода на экране только цифры, цель и одна большая кнопка.
+// Секундомер на экране подхода (Р-31, Р-37): «Старт» → пять секунд лечь →
+// время вперёд → «Стоп» — подход записан, пошёл отдых. Телефон лежит на полу
+// перед глазами, поэтому во время подхода на экране только цифры, цель и одна
+// большая кнопка.
 
 import { clock } from '../logic/rest.mjs';
-import { READY_S, startWatch, stopWatch, watchAt } from '../logic/watch.mjs';
+import { isSet, startWatch, watchAt } from '../logic/watch.mjs';
 import { phone, refresh } from './state.mjs';
 import { h } from './dom.mjs';
 
@@ -21,14 +22,16 @@ function keep(next) {
 
 export const watchNow = (key) => watchAt(watch, key, Date.now());
 export const clearWatch = () => keep(null);
-// Время без секундомера: как будто он остановлен сейчас на seconds.
-export const manualWatch = (key, seconds) => keep({ key, at: Date.now() - seconds * 1000, end: Date.now() });
-// Когда нажали «Стоп»: отдых идёт с этого момента, а не с «Сделано».
-export const stoppedAt = (key) => (watch?.key === key ? watch.end : null);
 
-// Усталая рука жмёт дважды, а на месте «Старт» и «Стоп» сразу появляется
-// другая кнопка: второе нажатие вдогонку не считается.
-export const justPressed = (at) => at !== null && Date.now() - at < 700;
+// Усталая рука жмёт дважды, а на месте «Старт», «Стоп» и «Сделано» сразу
+// появляется другая кнопка: второе нажатие вдогонку не считается.
+let pressedAt = 0;
+export function secondPress() {
+  const now = Date.now();
+  if (now - pressedAt < 700) return true;
+  pressedAt = now;
+  return false;
+}
 
 // --- Звук ------------------------------------------------------------------
 // Лёжа в планке на экран не посмотреть: начало счёта — один сигнал, цель —
@@ -64,7 +67,12 @@ function beep(times) {
 export function startButton(key, text, kind) {
   return h('button', {
     class: kind, type: 'button',
-    onclick: () => { wakeSound(); keep(startWatch(key, Date.now())); refresh(); },
+    onclick: () => {
+      if (secondPress()) return;
+      wakeSound();
+      keep(startWatch(key, Date.now()));
+      refresh();
+    },
   }, text);
 }
 
@@ -80,19 +88,30 @@ export function watchFace(key, goal, most) {
   return el;
 }
 
-export function stopButton(key) {
-  return h('button', {
-    class: 'primary watch-stop', type: 'button', 'data-watch-stop': '',
+// save — записать подход с этим временем; до 10 секунд записывать нечего, и
+// кнопка — «Отмена».
+export function stopButton(key, save) {
+  const btn = h('button', {
+    type: 'button', 'data-watch-stop': '',
     onclick: () => {
-      if (justPressed(watch.at - READY_S * 1000)) return;
-      keep(stopWatch(watch, Date.now()));
-      refresh();
+      if (secondPress()) return;
+      const now = watchNow(key);
+      if (isSet(now)) save(now.seconds);
+      else { clearWatch(); refresh(); }
     },
-  }, watchNow(key).phase === 'ready' ? 'Отмена' : 'Стоп');
+  });
+  nameStop(btn, watchNow(key));
+  return btn;
+}
+function nameStop(btn, now) {
+  const text = isSet(now) ? 'Стоп' : 'Отмена';
+  if (btn.textContent === text) return;
+  btn.textContent = text;
+  btn.className = `${isSet(now) ? 'primary' : 'secondary'} watch-stop`;
 }
 
 function label({ phase, seconds }, { goal, most }) {
-  if (phase === 'ready') return 'Встань в планку';
+  if (phase === 'ready') return 'Встань в планку — время пойдёт само';
   if (seconds >= most) return 'Верхняя граница — можно заканчивать';
   return seconds >= goal ? 'Цель есть — держи, пока тело ровное' : 'Держи';
 }
@@ -101,17 +120,15 @@ function show(el) {
   const now = watchNow(el.watchKey);
   const { phase, seconds } = now;
   // Забытый секундомер: экран возвращается к «Старт».
-  if (phase === 'idle' || phase === 'stopped') { if (el.isConnected) refresh(); return; }
+  if (phase === 'idle') { if (el.isConnected) refresh(); return; }
   const reached = phase === 'run' && seconds >= el.goal;
   el.classList.toggle('ready', phase === 'ready');
   el.classList.toggle('reached', reached);
   el.querySelector('.watch-label').textContent = label(now, el);
   el.querySelector('.watch-clock').textContent = phase === 'ready' ? seconds : clock(seconds);
   el.querySelector('.watch-bar i').style.width = `${phase === 'ready' ? 0 : Math.min(100, (seconds / el.goal) * 100)}%`;
-  if (el.before?.phase === 'ready' && phase === 'run') {
-    beep(1);
-    document.querySelectorAll('[data-watch-stop]').forEach((b) => { b.textContent = 'Стоп'; });
-  }
+  document.querySelectorAll('[data-watch-stop]').forEach((b) => nameStop(b, now));
+  if (el.before?.phase === 'ready' && phase === 'run') beep(1);
   if (el.before?.phase === 'run' && el.before.seconds < el.goal && reached) beep(2);
   el.before = now;
 }

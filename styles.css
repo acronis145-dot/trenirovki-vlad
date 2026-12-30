@@ -179,7 +179,9 @@ a { color: var(--accent); }
 .rest-label { color: var(--muted); flex: 1; }
 .rest-clock { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
 .rest.over { background: #16352a; }
-.rest.over .rest-clock, .rest.over .rest-label { color: var(--up); }
+/* Отдых окончен — одно крупное «Можно»: со словом «Отдых» полоса шире экрана. */
+.rest.over .rest-label { display: none; }
+.rest.over .rest-clock { color: var(--up); flex: 1; text-align: left; }
 .chip {
   min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px;
   background: var(--surface-2); color: var(--accent); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer;

@@ -11,7 +11,7 @@ import { dayOf, todayLocal } from '../logic/week.mjs';
 import { restLeft, clock, activeMinutes } from '../logic/rest.mjs';
 import { state, apply, phone, refresh } from './state.mjs';
 import { exercisePicture } from './card.mjs';
-import { clearWatch, justPressed, manualWatch, startButton, stopButton, stoppedAt, watchFace, watchNow } from './stopwatch.mjs';
+import { clearWatch, secondPress, startButton, stopButton, watchFace, watchNow } from './stopwatch.mjs';
 import { PICTURES } from '../data/pictures.mjs';
 import { h, go, topbar, assemblyText, breakable, repsText, deloadNote, gearText, kgsText, fmtKg, fmtSets, fmtDate, layoutText, changeText, rangeText, underfootText, perSideWord, setsWord, stepper } from './dom.mjs';
 
@@ -34,13 +34,12 @@ function showRest(el) {
   const left = restLeft(restEndsAt, Date.now());
   el.classList.toggle('over', left === 0);
   el.querySelector('.rest-clock').textContent = left === 0 ? 'Можно' : clock(left);
-  el.querySelector('.rest-label').textContent = left === 0 ? 'Отдых окончен' : 'Отдых';
 }
 
 function restStrip() {
   if (!restEndsAt) return null;
   const el = h('div', { class: 'rest', 'data-rest': '' },
-    h('span', { class: 'rest-label' }),
+    h('span', { class: 'rest-label' }, 'Отдых'),
     h('span', { class: 'rest-clock', role: 'timer' }),
     h('button', { class: 'chip', type: 'button', onclick: () => { setRest(Math.max(restEndsAt, Date.now()) + 15_000); tick(); } }, '+15 с'),
     h('button', { class: 'chip', type: 'button', onclick: () => { setRest(0); refresh(); } }, 'Скрыть'));
@@ -243,7 +242,21 @@ export function workoutScreen(id) {
 // Черновик значений: живёт, пока не нажато «Сделано» или не открыт другой
 // подход.
 let draft = null;
+// Подход, время которого вводят руками, без секундомера.
+let byHand = null;
 const UNIT = { barbell: 'кг — вся штанга', pair: 'кг — каждая из двух гантелей', one: 'кг — нужна одна гантель' };
+
+// Записать подход: пошёл отдых, дальше — следующий подход, а после последнего
+// — список.
+function saveSet(w, it, values) {
+  const n = setsOf(w, it.ex).length;
+  const set = { exercise: it.ex, ...values, at: new Date().toISOString() };
+  if (!apply((s) => recordSet(s, w.id, set))) return;
+  setRest(Date.now() + it.rest * 1000);
+  if (EXERCISES[it.ex].timed) clearWatch();
+  if (n + 1 >= it.sets) go(`#/w/${w.id}`);
+  else refresh();
+}
 
 // Подход на время идёт: только секундомер, правило остановки и «Стоп».
 const holdScreen = (w, it, n, key, goal) => [
@@ -252,7 +265,7 @@ const holdScreen = (w, it, n, key, goal) => [
   h('p', { class: 'muted' }, `Подход ${n + 1}${n < it.sets ? ` из ${it.sets}` : ''}`),
   watchFace(key, goal, it.range[1]),
   h('p', { class: 'small' }, stopRule(it.ex, n === it.sets - 1)),
-  h('div', { class: 'action-bar' }, stopButton(key)),
+  h('div', { class: 'action-bar' }, stopButton(key, (seconds) => saveSet(w, it, { kg: 0, reps: seconds }))),
 ];
 // Любой вес из набора — и тот, для которого не хватило бы блинов под ноги:
 // записывается то, что сделано.
@@ -269,20 +282,19 @@ export function setScreen(id, exId) {
   const n = done.length;
   const key = `${w.id}:${exId}:${n}`;
   const complete = n >= it.sets;
-  // Упражнение на время: пока секундомер не остановлен, записывать нечего.
+  // Упражнение на время записывает «Стоп»; вес и повторы здесь не вводят,
+  // если не выбрано «без секундомера».
   const { timed } = EXERCISES[exId];
   const goal = it.reps[n] ?? it.reps.at(-1);
   const watch = timed ? watchNow(key) : null;
-  if (watch?.phase === 'ready' || watch?.phase === 'run') return holdScreen(w, it, n, key, goal);
-  const waiting = watch?.phase === 'idle';
-  const measured = watch?.phase === 'stopped';
+  if (timed && watch.phase !== 'idle') return holdScreen(w, it, n, key, goal);
+  const waiting = timed && byHand !== key;
   // Как прошлый подход сегодня; в первом и там, где по плану меняется вес
   // (новый вес — только на первых подходах, 3.10), — вес и повторы из плана.
   const prev = done.at(-1);
   const fresh = !prev || (n < it.sets && it.kgs[n] !== it.kgs[n - 1]);
-  const draftKey = measured ? `${key}:${stoppedAt(key)}` : key;
-  if (draft?.key !== draftKey) {
-    draft = { key: draftKey, ...(fresh ? { kg: it.kgs[n], reps: it.reps[n] } : { kg: prev.kg, reps: prev.reps }), ...(measured ? { reps: watch.seconds } : {}) };
+  if (draft?.key !== key) {
+    draft = { key, ...(fresh ? { kg: it.kgs[n], reps: it.reps[n] } : { kg: prev.kg, reps: prev.reps }), ...(timed ? { kg: 0, reps: goal } : {}) };
   }
   const splitNow = it.split && n === it.split.after;
   const warning = h('p', { class: 'banner', hidden: draft.kg === null || canHold(it.uses, draft.kg) }, 'Такой вес из набора не собрать');
@@ -290,14 +302,8 @@ export function setScreen(id, exId) {
   const doneButton = h('button', {
     class: complete ? 'secondary' : 'primary', type: 'button', disabled: !validSet(it, draft),
     onclick: () => {
-      if (timed && justPressed(stoppedAt(key))) return;
-      const set = { exercise: exId, kg: draft.kg, reps: draft.reps, at: new Date().toISOString() };
-      if (!apply((s) => recordSet(s, w.id, set))) return;
-      // После секундомера отдых идёт со «Стоп», а не с записи.
-      setRest((stoppedAt(key) ?? Date.now()) + it.rest * 1000);
-      if (timed) clearWatch();
-      if (n + 1 >= it.sets) go(list);
-      else refresh();
+      if (timed && secondPress()) return;
+      saveSet(w, it, { kg: draft.kg, reps: draft.reps });
     },
   }, complete ? 'Записать ещё подход' : 'Сделано');
 
@@ -316,7 +322,7 @@ export function setScreen(id, exId) {
     exercisePicture(exId, { compact: true, href: `#/x/${exId}` }),
     h('p', { class: 'muted' }, complete
       ? (it.sets === 1 ? 'Подход по программе сделан' : `Все ${it.sets} ${setsWord(it.sets)} по программе сделаны`)
-      : `${measured ? `Получилось ${repsText(exId, watch.seconds)}` : `Подход ${n + 1} из ${it.sets}`} · цель ${timed ? repsText(exId, goal) : `${it.ranges[n][0]}–${it.ranges[n][1]} повторов${perSideWord(it)}`}`),
+      : `Подход ${n + 1} из ${it.sets} · цель ${timed ? repsText(exId, goal) : `${it.ranges[n][0]}–${it.ranges[n][1]} повторов${perSideWord(it)}`}`),
     it.change && n === 0 ? h('p', { class: 'advice swap' }, `Сначала смени блины: ${changeText(it.change)}`) : null,
     // Где по плану меняется вес, совет заменён тем, что сделать сейчас: так
     // вес и повторы остаются на экране без прокрутки.
@@ -330,16 +336,15 @@ export function setScreen(id, exId) {
       it.uses === 'body' ? null : stepper('Вес', UNIT[it.uses], draft.kg,
         { step: 5, min: lightestKg(it.uses), decimal: true, onchange: update('kg') }),
       timed
-        ? stepper('Время', 'секунд — можно поправить', draft.reps, { step: 5, min: 1, decimal: false, onchange: update('reps') })
+        ? stepper('Время', 'секунд', draft.reps, { step: 5, min: 1, decimal: false, onchange: update('reps') })
         : stepper('Повторы', `повторов${perSideWord(it)}`, draft.reps, { step: 1, min: 1, decimal: false, onchange: update('reps') }),
       warning),
-    complete || measured ? null : h('p', { class: 'small' }, stopRule(exId, n === it.sets - 1)),
+    complete || (timed && !waiting) ? null : h('p', { class: 'small' }, stopRule(exId, n === it.sets - 1)),
     h('p', { class: 'muted small' }, it.last ? `Прошлый раз, ${fmtDate(it.last.date).toLowerCase()}: ${fmtSets(it.last.sets)}` : it.onlyLight ? 'Прошлый раз был с болью, в разгрузку или после перерыва — в расчёт не идёт' : 'В этой программе ещё не делал'),
     n ? h('p', { class: 'small' }, `Сегодня: ${fmtSets(done)}`) : null,
     h('a', { class: 'link-button', href: `#/x/${exId}` }, 'Как делать'),
-    waiting ? h('button', { class: 'link-button', type: 'button', onclick: () => { manualWatch(key, goal); refresh(); } }, 'Ввести время без секундомера') : null,
-    // Не в нижней панели: там второе нажатие на «Стоп» стёрло бы время.
-    measured ? startButton(key, 'Заново', 'link-button') : null,
+    waiting ? h('button', { class: 'link-button', type: 'button', onclick: () => { byHand = key; refresh(); } }, 'Ввести время без секундомера') : null,
+    timed && !waiting ? h('button', { class: 'link-button', type: 'button', onclick: () => { byHand = null; refresh(); } }, 'Включить секундомер') : null,
     // Таймер — в нижней панели: в середине экрана он уходил под неё, за край.
     h('div', { class: 'action-bar' },
       restStrip(),
